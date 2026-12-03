@@ -111,8 +111,9 @@ jobs:
           echo "arch=$ARCH_SLUG" >> "$GITHUB_OUTPUT"
           echo "head=$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Cargo and Rustup toolchains
-        uses: actions/cache@v4
+      - name: Restore Cargo and Rustup toolchains cache
+        id: rust-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -122,8 +123,9 @@ jobs:
           restore-keys: |
             rust-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Cache native frameworks
-        uses: actions/cache@v4
+      - name: Restore native frameworks cache
+        id: frameworks-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             core-xprojects/*/build
@@ -139,16 +141,18 @@ jobs:
           restore-keys: |
             frameworks-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.xcode }}-
 
-      - name: Cache SwiftPM source packages
-        uses: actions/cache@v4
+      - name: Restore SwiftPM source packages cache
+        id: spm-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.telegram-ci-cache/ci/SourcePackages
           key: spm-${{ runner.os }}-${{ hashFiles('packages/TauSpeechEngine/Package.swift', 'packages/TauSpeechEngine/Package.resolved') }}
           restore-keys: |
             spm-${{ runner.os }}-
 
-      - name: Cache Xcode DerivedData
-        uses: actions/cache@v4
+      - name: Restore Xcode DerivedData cache
+        id: derived-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.telegram-ci-cache/ci/DerivedData
           key: derived-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.xcode }}-${{ env.BUILD_CONFIGURATION }}-${{ steps.cache-keys.outputs.arch }}-${{ steps.cache-keys.outputs.head }}
@@ -197,6 +201,32 @@ jobs:
           export TELEGRAM_CAS_PATH="$TELEGRAM_CACHE_ROOT/$TELEGRAM_CACHE_NAMESPACE/CAS"
           mkdir -p "$TELEGRAM_FRAMEWORK_DERIVED_DATA_PATH" "$TELEGRAM_DERIVED_DATA_PATH" "$TELEGRAM_SWIFTPM_CACHE_PATH" "$TELEGRAM_CARGO_CACHE_PATH" "$TELEGRAM_CAS_PATH"
           sh scripts/configure_frameworks.sh
+
+      - name: Save native frameworks cache
+        if: steps.frameworks-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            core-xprojects/*/build
+            packages/WalletEngine/wallet_engineFFI.xcframework
+            submodules/telegram-ios/submodules/MTProtoRustEngine/MTProtoEngineFFI.xcframework
+            third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.xcframework
+            submodules/telegram-ios/submodules/OpusBinding/SharedHeaders
+            submodules/telegram-ios/submodules/FFMpegBinding/SharedHeaders
+            submodules/tgcalls/SharedHeaders
+            submodules/libwebp/SharedHeaders
+            submodules/telegram-ios/submodules/OpenSSLEncryptionProvider/SharedHeaders
+          key: frameworks-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.xcode }}-${{ steps.cache-keys.outputs.fw }}
+
+      - name: Save Cargo and Rustup toolchains cache
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.rustup/toolchains
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('submodules/telegram-ios/third-party/*/rust-toolchain.toml', 'core-xprojects/**/Cargo.lock', 'submodules/telegram-ios/third-party/**/Cargo.lock') }}
 
       - name: Build and archive Taugram
         run: |
@@ -261,6 +291,20 @@ jobs:
           if [ -f buildbox/loom-strip-sources.py ]; then
             python3 -I buildbox/loom-strip-sources.py ".ci-output/Taugram.app"
           fi
+
+      - name: Save SwiftPM source packages cache
+        if: always() && steps.spm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.telegram-ci-cache/ci/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('packages/TauSpeechEngine/Package.swift', 'packages/TauSpeechEngine/Package.resolved') }}
+
+      - name: Save Xcode DerivedData cache
+        if: always() && steps.derived-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.telegram-ci-cache/ci/DerivedData
+          key: derived-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.xcode }}-${{ env.BUILD_CONFIGURATION }}-${{ steps.cache-keys.outputs.arch }}-${{ steps.cache-keys.outputs.head }}
 
       - name: Ad-hoc sign Taugram.app
         run: |
