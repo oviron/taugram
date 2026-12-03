@@ -69,6 +69,7 @@ public struct TauSettingsValues: Codable, Equatable {
     public var mcpSelectedChats: [Int64] = []
     public var showMessageSeconds: Bool = false
     public var hideStoriesInChatList: Bool = false
+    public var hideNews: Bool = false
     public var appIcon: String?
     public var oledMode: Bool = false
     public var oledThemeSnapshot: Data?
@@ -109,6 +110,7 @@ public struct TauSettingsValues: Codable, Equatable {
         self.mcpSelectedChats = try container.decodeIfPresent([Int64].self, forKey: .mcpSelectedChats) ?? []
         self.showMessageSeconds = try container.decodeIfPresent(Bool.self, forKey: .showMessageSeconds) ?? false
         self.hideStoriesInChatList = try container.decodeIfPresent(Bool.self, forKey: .hideStoriesInChatList) ?? false
+        self.hideNews = try container.decodeIfPresent(Bool.self, forKey: .hideNews) ?? false
         self.appIcon = try container.decodeIfPresent(String.self, forKey: .appIcon)
         self.oledMode = try container.decodeIfPresent(Bool.self, forKey: .oledMode) ?? false
         self.oledThemeSnapshot = try container.decodeIfPresent(Data.self, forKey: .oledThemeSnapshot)

@@ -1658,7 +1658,7 @@ public class ChatInputView: View {
         case .join:
             return .action(L.chat.inputJoin, { chatInteraction in
                 chatInteraction.joinChannel()
-            }, right: nil, left: nil, accent: true)
+            }, right: right, left: left, accent: true)
         }
     }
 

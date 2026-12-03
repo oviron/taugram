@@ -12,23 +12,37 @@ extension LocalAgentActionDispatcher {
             }
             let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1 ... 50)
             let unreadOnly = params["unread_only"] as? Bool ?? false
+            guard !environment.newsHidden else {
+                return .failure(.failed(environment.newsHiddenText))
+            }
             guard environment.newsServerAvailable else {
                 return .failure(.failed(environment.newsUnavailableText))
             }
             return confirmIfNeeded(rule, request(L.newsActions.readYourNewsFeed)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                guard !self.environment.newsHidden else {
+                    return .failure(.failed(self.environment.newsHiddenText))
+                }
+                guard self.environment.newsServerAvailable else {
+                    return .failure(.failed(self.environment.newsUnavailableText))
+                }
                 guard let posts = self.environment.news(feed, limit: limit, unreadOnly: unreadOnly) else {
                     return .failure(.failed(L.newsActions.serverNewsLoadFailed))
                 }
                 return .success(["feed": feed.rawValue, "posts": self.newsJSON(posts, permissions: permissions), "note": note])
             }
         case "search_news":
+            guard !environment.newsHidden else {
+                return .failure(.failed(environment.newsHiddenText))
+            }
             guard let query = LocalAgentActionDispatcher.string(params["query"]) else {
                 return .failure(.invalid("query is required"))
             }
             let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1 ... 50)
-            let fromServer = environment.newsServerAvailable
             return confirmIfNeeded(rule, request(L.newsActions.searchNewsFor(query))).flatMap { () -> Result<Any, LocalAgentActionError> in
-                guard fromServer else {
+                guard !self.environment.newsHidden else {
+                    return .failure(.failed(self.environment.newsHiddenText))
+                }
+                guard self.environment.newsServerAvailable else {
                     let found = self.environment.searchMessages(query, in: nil, limit: min(100, limit * 3)).filter { $0.chat.kind == .channel }.prefix(limit)
                     return .success(["posts": self.newsJSON(Array(found), permissions: permissions), "source": "your_channels", "note": note + L.newsActions.searchFallbackNote])
                 }
