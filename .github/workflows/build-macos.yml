@@ -174,7 +174,9 @@ jobs:
           else
             sh scripts/taugram-core-patch.sh apply
           fi
-          sh scripts/taugram-core-patch.sh check
+          if [ -s scripts/telegram-ios-taugram.patch ]; then
+            git -C submodules/telegram-ios apply --reverse --check "$PWD/scripts/telegram-ios-taugram.patch"
+          fi
           if [ -x tools/l10n ]; then
             python3 -B tools/l10n gen --check --check-translations
           fi
