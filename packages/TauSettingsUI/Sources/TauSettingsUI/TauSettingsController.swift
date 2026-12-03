@@ -162,6 +162,7 @@ private func settingsRecord(_ state: SettingsScreenState) -> Value {
         "selectedIcon": .string(selectedIcon),
         "showMessageSeconds": .bool(values.showMessageSeconds),
         "hideStoriesInChatList": .bool(values.hideStoriesInChatList),
+        "hideNews": .bool(values.hideNews),
         "hideBlockedInGroups": .bool(values.hideBlockedInGroups),
         "menuSummary": .string(menuSummary),
         "swipeTitle": .string(swipeAction?.title ?? "Off"),
@@ -256,6 +257,8 @@ public func TauSettingsController(context: any AccountContextProtocol) -> ViewCo
             TauSettings.shared.update { $0.withToggled(\.showMessageSeconds) }
         case "hideStories":
             TauSettings.shared.update { $0.withToggled(\.hideStoriesInChatList) }
+        case "hideNews":
+            TauSettings.shared.update { $0.withToggled(\.hideNews) }
         case "hideBlocked":
             TauSettings.shared.update { $0.withToggled(\.hideBlockedInGroups) }
         case "messageMenu":

@@ -12,6 +12,7 @@ state data = [
     "selectedIcon": "classic",
     "showMessageSeconds": false,
     "hideStoriesInChatList": false,
+    "hideNews": false,
     "hideBlockedInGroups": false,
     "menuSummary": "",
     "swipeTitle": "Off",
@@ -97,6 +98,8 @@ SettingsScreen {
             RowSeparator()
             SwitchRow(title: "Hide Stories in Chat List", on: data.hideStoriesInChatList, id: "hideStories")
             RowSeparator()
+            SwitchRow(title: "Hide News", on: data.hideNews, id: "hideNews")
+            RowSeparator()
             SwitchRow(title: "Hide Blocked Users in Groups", on: data.hideBlockedInGroups, id: "hideBlocked")
             RowSeparator()
             Row(id: "messageMenu") {
@@ -121,7 +124,7 @@ SettingsScreen {
                 }.onTap { taugram.action("speechModels") }
             }
         }
-        Footer(text: "Press While Swiping: swipe a message left on the trackpad and press down to run the chosen action instead of replying. With Google as the translator, messages and whole chats are translated without Premium; message text goes to Google. Voice messages are transcribed on this Mac, without Premium and without sending audio to Telegram: by macOS speech recognition or by a model you download, such as Parakeet or Whisper.")
+        Footer(text: "Hide News removes the News tab, channel News bar, and News AI tools, and shows the Contacts tab unless AI Assistant uses that slot. Press While Swiping: swipe a message left on the trackpad and press down to run the chosen action instead of replying. With Google as the translator, messages and whole chats are translated without Premium; message text goes to Google. Voice messages are transcribed on this Mac, without Premium and without sending audio to Telegram: by macOS speech recognition or by a model you download, such as Parakeet or Whisper.")
         SectionGap()
         Header(text: "NETWORK")
         Card {
