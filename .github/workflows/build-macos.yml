@@ -1,0 +1,346 @@
+name: Build Taugram macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: Branch, tag, or SHA to build
+        required: false
+        default: master
+        type: string
+      configuration:
+        description: Build configuration
+        required: false
+        default: Beta
+        type: choice
+        options:
+          - Beta
+          - Stable
+      archs:
+        description: Target architectures
+        required: false
+        default: arm64
+        type: choice
+        options:
+          - arm64
+          - arm64 x86_64
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+
+concurrency:
+  group: build-macos-${{ inputs.target_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ inputs.configuration || 'Beta' }}, ${{ inputs.archs || 'arm64' }})
+    runs-on: macos-26
+    timeout-minutes: 180
+    env:
+      BUILD_CONFIGURATION: ${{ inputs.configuration || 'Beta' }}
+      TARGET_ARCHS: ${{ inputs.archs || 'arm64' }}
+
+    steps:
+      - name: Configure git HTTPS rewrites for submodules
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_ref || github.ref }}
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Verify Xcode and system tools
+        run: |
+          xcodebuild -version
+          xcode-select -p
+          df -h .
+          if [ "$(uname -m)" = "arm64" ] && ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+            sudo softwareupdate --install-rosetta --agree-to-license || true
+          fi
+
+      - name: Install build dependencies and Rust
+        run: |
+          brew update
+          brew install cmake ninja meson nasm yasm zlib autoconf libtool automake pkg-config
+          if ! command -v rustup >/dev/null 2>&1 && [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          if [ -x /opt/homebrew/opt/rustup/bin/rustup ]; then
+            echo "/opt/homebrew/opt/rustup/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Prepare submodules, flatc, and Loom engine
+        run: |
+          if [ -f tools/loom/require-engine.sh ]; then
+            sh tools/loom/require-engine.sh "$PWD" --init
+          fi
+          ABSL_ATTR="submodules/tg_owt/src/third_party/abseil-cpp/absl/base/attributes.h"
+          if [ -f "$ABSL_ATTR" ]; then
+            /usr/bin/sed -i '' \
+              -e 's|^#define ABSL_ATTRIBUTE_LIFETIME_BOUND \[\[clang::lifetimebound\]\]|#define ABSL_ATTRIBUTE_LIFETIME_BOUND|' \
+              -e 's|^#define ABSL_ATTRIBUTE_LIFETIME_BOUND __attribute__((lifetimebound))|#define ABSL_ATTRIBUTE_LIFETIME_BOUND|' \
+              "$ABSL_ATTR"
+          fi
+          if [ -f scripts/flatc ]; then
+            xattr -d com.apple.quarantine scripts/flatc 2>/dev/null || true
+            chmod +x scripts/flatc
+          fi
+
+      - name: Compute cache keys
+        id: cache-keys
+        run: |
+          XCODE_SIG="$(xcodebuild -version | tr '\n' ' ' | shasum -a 256 | cut -c1-12)"
+          FW_INPUTS_SIG="$( (
+            cat scripts/configure_frameworks.sh scripts/framework-inputs.sh
+            git ls-files -s submodules core-xprojects third-party
+            find core-xprojects -maxdepth 4 -type f -not -path '*/build/*' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256
+          ) | shasum -a 256 | cut -c1-16 )"
+          ARCH_SLUG="$(printf '%s' "$TARGET_ARCHS" | tr ' ' '-')"
+          HEAD_SHA="$(git rev-parse --short HEAD)"
+          echo "xcode=$XCODE_SIG" >> "$GITHUB_OUTPUT"
+          echo "fw=$FW_INPUTS_SIG" >> "$GITHUB_OUTPUT"
+          echo "arch=$ARCH_SLUG" >> "$GITHUB_OUTPUT"
+          echo "head=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Cargo and Rustup toolchains
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.rustup/toolchains
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('submodules/telegram-ios/third-party/*/rust-toolchain.toml', 'core-xprojects/**/Cargo.lock', 'submodules/telegram-ios/third-party/**/Cargo.lock') }}
+          restore-keys: |
+            rust-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache native frameworks
+        uses: actions/cache@v4
+        with:
+          path: |
+            core-xprojects/*/build
+            packages/WalletEngine/wallet_engineFFI.xcframework
+            submodules/telegram-ios/submodules/MTProtoRustEngine/MTProtoEngineFFI.xcframework
+            third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.xcframework
+            submodules/telegram-ios/submodules/OpusBinding/SharedHeaders
+            submodules/telegram-ios/submodules/FFMpegBinding/SharedHeaders
+            submodules/tgcalls/SharedHeaders
+            submodules/libwebp/SharedHeaders
+            submodules/telegram-ios/submodules/OpenSSLEncryptionProvider/SharedHeaders
+          key: frameworks-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.xcode }}-${{ steps.cache-keys.outputs.fw }}
+          restore-keys: |
+            frameworks-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.xcode }}-
+
+      - name: Cache SwiftPM source packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.telegram-ci-cache/ci/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('packages/TauSpeechEngine/Package.swift', 'packages/TauSpeechEngine/Package.resolved') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+
+      - name: Cache Xcode DerivedData
+        uses: actions/cache@v4
+        with:
+          path: ~/.telegram-ci-cache/ci/DerivedData
+          key: derived-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.xcode }}-${{ env.BUILD_CONFIGURATION }}-${{ steps.cache-keys.outputs.arch }}-${{ steps.cache-keys.outputs.head }}
+          restore-keys: |
+            derived-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.xcode }}-${{ env.BUILD_CONFIGURATION }}-${{ steps.cache-keys.outputs.arch }}-
+
+      - name: Configure API credentials
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          if [ -n "${TELEGRAM_API_ID:-}" ] && [ -n "${TELEGRAM_API_HASH:-}" ]; then
+            printf 'TAU_API_ID = %s\nTAU_API_HASH = %s\n' "$TELEGRAM_API_ID" "$TELEGRAM_API_HASH" > Telegram-Mac/secrets.xcconfig
+          else
+            echo "::warning::TELEGRAM_API_ID / TELEGRAM_API_HASH secrets are not configured; using compile-only placeholders (the resulting app will abort at launch until secrets are set)."
+            printf 'TAU_API_ID = 1\nTAU_API_HASH = 00000000000000000000000000000000\n' > Telegram-Mac/secrets.xcconfig
+          fi
+
+      - name: Run static checks (l10n, lint-deps, patch check)
+        run: |
+          if [ -f scripts/prepare-telegram-ios.sh ]; then
+            sh scripts/prepare-telegram-ios.sh
+          else
+            sh scripts/taugram-core-patch.sh apply
+          fi
+          sh scripts/taugram-core-patch.sh check
+          if [ -x tools/l10n ]; then
+            python3 -B tools/l10n gen --check --check-translations
+          fi
+          if [ -x tools/lint-deps ]; then
+            python3 -B tools/lint-deps
+          fi
+
+      - name: Build native frameworks
+        env:
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+        run: |
+          export TELEGRAM_CACHE_ROOT="$HOME/.telegram-ci-cache"
+          export TELEGRAM_CACHE_NAMESPACE="ci"
+          export TELEGRAM_DERIVED_DATA_PATH="$TELEGRAM_CACHE_ROOT/$TELEGRAM_CACHE_NAMESPACE/DerivedData"
+          export TELEGRAM_FRAMEWORK_DERIVED_DATA_PATH="$TELEGRAM_CACHE_ROOT/$TELEGRAM_CACHE_NAMESPACE/FrameworkDerivedData"
+          export TELEGRAM_SWIFTPM_CACHE_PATH="$TELEGRAM_CACHE_ROOT/$TELEGRAM_CACHE_NAMESPACE/SourcePackages"
+          export TELEGRAM_CARGO_CACHE_PATH="$TELEGRAM_CACHE_ROOT/$TELEGRAM_CACHE_NAMESPACE/Cargo"
+          export TELEGRAM_CAS_PATH="$TELEGRAM_CACHE_ROOT/$TELEGRAM_CACHE_NAMESPACE/CAS"
+          mkdir -p "$TELEGRAM_FRAMEWORK_DERIVED_DATA_PATH" "$TELEGRAM_DERIVED_DATA_PATH" "$TELEGRAM_SWIFTPM_CACHE_PATH" "$TELEGRAM_CARGO_CACHE_PATH" "$TELEGRAM_CAS_PATH"
+          sh scripts/configure_frameworks.sh
+
+      - name: Build and archive Taugram
+        run: |
+          cp "configurations/${BUILD_CONFIGURATION}.xcconfig" "Telegram-Mac/Release.xcconfig"
+          case "${BUILD_CONFIGURATION}" in
+            Beta) CHANNEL_CONDITION="BETA" ;;
+            Stable) CHANNEL_CONDITION="STABLE" ;;
+            *) echo "Unsupported configuration: ${BUILD_CONFIGURATION}" >&2; exit 1 ;;
+          esac
+
+          export TELEGRAM_CACHE_ROOT="$HOME/.telegram-ci-cache"
+          export TELEGRAM_CACHE_NAMESPACE="ci"
+          export TELEGRAM_DERIVED_DATA_PATH="$TELEGRAM_CACHE_ROOT/$TELEGRAM_CACHE_NAMESPACE/DerivedData"
+          export TELEGRAM_FRAMEWORK_DERIVED_DATA_PATH="$TELEGRAM_CACHE_ROOT/$TELEGRAM_CACHE_NAMESPACE/FrameworkDerivedData"
+          export TELEGRAM_SWIFTPM_CACHE_PATH="$TELEGRAM_CACHE_ROOT/$TELEGRAM_CACHE_NAMESPACE/SourcePackages"
+          export TELEGRAM_CARGO_CACHE_PATH="$TELEGRAM_CACHE_ROOT/$TELEGRAM_CACHE_NAMESPACE/Cargo"
+          export TELEGRAM_CAS_PATH="$TELEGRAM_CACHE_ROOT/$TELEGRAM_CACHE_NAMESPACE/CAS"
+          export SHAREDCORE_ARCHS="$TARGET_ARCHS"
+          mkdir -p .ci-build-logs .ci-output "$TELEGRAM_DERIVED_DATA_PATH" "$TELEGRAM_SWIFTPM_CACHE_PATH" "$TELEGRAM_FRAMEWORK_DERIVED_DATA_PATH" "$TELEGRAM_CARGO_CACHE_PATH" "$TELEGRAM_CAS_PATH"
+
+          ARCHIVE_PATH="$PWD/.ci-output/Taugram.xcarchive"
+          SIGN_OVERRIDES=(
+            "ARCHS=$TARGET_ARCHS"
+            "ONLY_ACTIVE_ARCH=NO"
+            "CODE_SIGNING_ALLOWED=NO"
+            "CODE_SIGNING_REQUIRED=NO"
+            "CODE_SIGN_IDENTITY="
+            "DEVELOPMENT_TEAM="
+            "PROVISIONING_PROFILE_SPECIFIER="
+          )
+
+          if [ -f buildbox/archive-release.sh ]; then
+            PATH_PREFIX_MAP="-fmacro-prefix-map=$PWD=telegrammacos -fmacro-prefix-map=$HOME=~"
+            bash buildbox/archive-release.sh \
+              "$PWD/.ci-build-logs/xcodebuild.log" \
+              "$CHANNEL_CONDITION" \
+              "$ARCHIVE_PATH" \
+              "$PWD/.ci-build-logs/sharedcore-exports" \
+              "SWIFT_UPCOMING_FEATURE_CONCISE_MAGIC_FILE=YES" \
+              "OTHER_CFLAGS=\$(inherited) $PATH_PREFIX_MAP" \
+              "${SIGN_OVERRIDES[@]}"
+          else
+            if ! xcodebuild archive \
+              -showBuildTimingSummary \
+              -workspace "Telegram-Mac.xcworkspace" \
+              -scheme Release \
+              -configuration Release \
+              -archivePath "$ARCHIVE_PATH" \
+              -derivedDataPath "$TELEGRAM_DERIVED_DATA_PATH" \
+              -clonedSourcePackagesDirPath "$TELEGRAM_SWIFTPM_CACHE_PATH" \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              "SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) ${CHANNEL_CONDITION}" \
+              "${SIGN_OVERRIDES[@]}" > "$PWD/.ci-build-logs/xcodebuild.log" 2>&1; then
+              grep -E -A3 '(^|: )(fatal )?error: |^ld: [^w]|^Undefined symbols' "$PWD/.ci-build-logs/xcodebuild.log" | head -300 || true
+              tail -40 "$PWD/.ci-build-logs/xcodebuild.log"
+              exit 1
+            fi
+          fi
+
+          rm -rf ".ci-output/Taugram.app"
+          cp -R "$ARCHIVE_PATH/Products/Applications/Taugram.app" ".ci-output/Taugram.app"
+          if [ -f buildbox/loom-strip-sources.py ]; then
+            python3 -I buildbox/loom-strip-sources.py ".ci-output/Taugram.app"
+          fi
+
+      - name: Ad-hoc sign Taugram.app
+        run: |
+          APP=".ci-output/Taugram.app"
+
+          # Sign nested frameworks and dylibs inside app, appex, and XPC services
+          find "$APP" -depth \( -name "*.framework" -o -name "*.dylib" \) | while IFS= read -r item; do
+            codesign --force --sign - --timestamp=none "$item"
+          done
+
+          # Sign XPC services with hardened runtime and their own sandbox entitlements
+          find "$APP" -path "*/Contents/XPCServices/*.xpc" -maxdepth 6 | while IFS= read -r xpc; do
+            name="$(basename "$xpc" .xpc)"
+            ent="Telegram-Mac/$name/$name.entitlements"
+            if [ -f "$ent" ]; then
+              codesign --force --options runtime --sign - --timestamp=none --entitlements "$ent" "$xpc"
+            else
+              codesign --force --options runtime --sign - --timestamp=none "$xpc"
+            fi
+          done
+
+          # Sign Share extension with non-restricted entitlements
+          if [ -d "$APP/Contents/PlugIns/TelegramShare.appex" ]; then
+            codesign --force --sign - --timestamp=none --entitlements "TelegramShare/TelegramShare.entitlements" "$APP/Contents/PlugIns/TelegramShare.appex"
+          fi
+
+          # Sign main app without restricted provisioning-only entitlements
+          codesign --force --sign - --timestamp=none --entitlements "Telegram-Mac/Telegram-Mac.entitlements" "$APP"
+          codesign --verify --deep --strict "$APP"
+
+      - name: Verify build output
+        run: |
+          APP=".ci-output/Taugram.app"
+          if [ -f buildbox/verify-no-labs.py ]; then
+            python3 buildbox/verify-no-labs.py "$APP"
+          fi
+          if [ -f buildbox/loom-strip-sources.py ]; then
+            python3 -I buildbox/loom-strip-sources.py --check "$APP"
+          fi
+          case " $TARGET_ARCHS " in
+            *" x86_64 "*)
+              if [ -f buildbox/verify-build.sh ]; then
+                sh buildbox/verify-build.sh ".ci-output" "$PWD"
+              fi
+              ;;
+            *)
+              expected_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "Telegram-Mac/Info.plist")
+              built_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")
+              [ "$built_version" = "$expected_version" ]
+              executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")
+              main_binaries=$(find "$APP" -type f -path "*/MacOS/$executable" | wc -l | tr -d ' ')
+              [ "$main_binaries" = "1" ]
+              ;;
+          esac
+
+      - name: Package DMG artifact
+        id: package
+        run: |
+          APP=".ci-output/Taugram.app"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")
+          ARCH_SLUG="${{ steps.cache-keys.outputs.arch }}"
+          NAME="Taugram-${VERSION}-${BUILD}-${ARCH_SLUG}"
+          STAGING=".ci-output/dmg-staging"
+          mkdir -p "$STAGING"
+          cp -R "$APP" "$STAGING/Taugram.app"
+          ln -s /Applications "$STAGING/Applications"
+          hdiutil create -volname "Taugram" -srcfolder "$STAGING" -ov -format UDZO ".ci-output/${NAME}.dmg"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          ls -lh ".ci-output/${NAME}.dmg"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: .ci-output/*.dmg
+          retention-days: 14
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-${{ steps.cache-keys.outputs.arch }}
+          path: .ci-build-logs/
+          retention-days: 7
