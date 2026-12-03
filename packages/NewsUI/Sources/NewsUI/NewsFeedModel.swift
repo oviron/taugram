@@ -40,8 +40,10 @@ final class NewsFeedModel {
     let interestsDisposable = MetaDisposable()
     let saveInterestsDisposable = MetaDisposable()
     let modeStageDisposable = MetaDisposable()
+    let preloaderFeedDisposable = MetaDisposable()
     let actionsDisposable = DisposableSet()
     let feedbackDisposable = DisposableSet()
+    var pausedWhileHidden = false
     var voteQueue = NewsPostVoteQueue()
     var dislikedMessageIds: [String: MessageId] = [:]
     var forYouRevealScrollOffset: CGFloat = 0
@@ -133,6 +135,7 @@ final class NewsFeedModel {
         interestsDisposable.dispose()
         saveInterestsDisposable.dispose()
         modeStageDisposable.dispose()
+        preloaderFeedDisposable.dispose()
         actionsDisposable.dispose()
         feedbackDisposable.dispose()
         interestsTimer?.invalidate()
@@ -256,11 +259,43 @@ final class NewsFeedModel {
     func updateFeedAccess(_ isEnabled: Bool) {
         let state = stateValue.with { $0 }
         feedAccess.update(isEnabled, forYouFailed: state.forYou?.state.hasError == true, addedFailed: state.added?.state.hasError == true)
+        if !isEnabled {
+            if forYouFeed != nil || addedFeed != nil {
+                pausedWhileHidden = true
+            }
+            preloaderFeedDisposable.set(nil)
+            preloader.update(posts: [])
+        } else if pausedWhileHidden {
+            pausedWhileHidden = false
+            startPreloadingPosts()
+        }
     }
 
     func preload() {
         let context = self.context
         feedAccess.preload(fallback: { isNewsFeedEnabled(context: context) })
+    }
+
+    private func startPreloadingPosts() {
+        let preloadPosts = statePromise.get()
+        |> map { state -> [NewsPost] in
+            var posts: [NewsPost] = []
+            for item in state.forYou?.items ?? [] {
+                if case let .post(post) = item {
+                    posts.append(post)
+                    if posts.count >= newsPreloadPostsLimit {
+                        break
+                    }
+                }
+            }
+            return posts + Array((state.added?.posts ?? []).prefix(newsPreloadPostsLimit))
+        }
+        |> distinctUntilChanged
+        |> deliverOnMainQueue
+
+        preloaderFeedDisposable.set(preloadPosts.startStrict(next: { [weak self] posts in
+            self?.preloader.update(posts: posts)
+        }))
     }
 
     func startFeeds() {
@@ -285,25 +320,7 @@ final class NewsFeedModel {
             }
         }))
 
-        let preloadPosts = statePromise.get()
-        |> map { state -> [NewsPost] in
-            var posts: [NewsPost] = []
-            for item in state.forYou?.items ?? [] {
-                if case let .post(post) = item {
-                    posts.append(post)
-                    if posts.count >= newsPreloadPostsLimit {
-                        break
-                    }
-                }
-            }
-            return posts + Array((state.added?.posts ?? []).prefix(newsPreloadPostsLimit))
-        }
-        |> distinctUntilChanged
-        |> deliverOnMainQueue
-
-        actionsDisposable.add(preloadPosts.startStrict(next: { [weak self] posts in
-            self?.preloader.update(posts: posts)
-        }))
+        startPreloadingPosts()
     }
 
     func refreshForYouOnOpen() {

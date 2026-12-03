@@ -50,6 +50,7 @@ public enum LocalAgentNewsAvailability {
 
 public protocol LocalAgentNewsFeedbackEnvironment: AnyObject {
     var newsAccess: LocalAgentNewsAccess { get }
+    var newsHidden: Bool { get }
     func newsFeedback(_ chat: LocalAgentChat, messageId: Int32, like: Bool) -> String?
     func newsInterests() -> [LocalAgentNewsInterest]?
     func setNewsInterests(_ ids: [Int32]) -> String?
@@ -60,12 +61,21 @@ public extension LocalAgentNewsFeedbackEnvironment {
         return .available
     }
 
+    var newsHidden: Bool {
+        return false
+    }
+
     var newsServerAvailable: Bool {
         return newsAccess == .available
     }
 
     var newsUnavailableText: String {
         return LocalAgentNewsAvailability.text(newsAccess) ?? LocalAgentNewsAvailability.unavailable
+    }
+
+    var newsHiddenText: String {
+        //TODOLANG
+        return "News is hidden in Taugram settings. Use search_posts to search public channels."
     }
 
     func newsFeedback(_ chat: LocalAgentChat, messageId: Int32, like: Bool) -> String? {
@@ -85,6 +95,9 @@ extension LocalAgentActionDispatcher {
     func performNewsFeedback(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
         switch action {
         case "news_feedback":
+            guard !environment.newsHidden else {
+                return .failure(.failed(environment.newsHiddenText))
+            }
             guard environment.newsServerAvailable else {
                 return .failure(.failed(environment.newsUnavailableText))
             }
@@ -99,6 +112,12 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("News posts come from channels; “\(chat.title)” is not one"))
                 }
                 return self.confirmIfNeeded(rule, self.request(like ? L.newsFeedbackActions.showYouMorePostsLikeThisOne(chat.title) : L.newsFeedbackActions.showYouFewerPostsLikeThisOne(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    guard !self.environment.newsHidden else {
+                        return .failure(.failed(self.environment.newsHiddenText))
+                    }
+                    guard self.environment.newsServerAvailable else {
+                        return .failure(.failed(self.environment.newsUnavailableText))
+                    }
                     if let error = self.environment.newsFeedback(chat, messageId: messageId, like: like) {
                         return .failure(.failed(error))
                     }
@@ -106,6 +125,9 @@ extension LocalAgentActionDispatcher {
                 }
             }
         case "news_interests":
+            guard !environment.newsHidden else {
+                return .failure(.failed(environment.newsHiddenText))
+            }
             guard environment.newsServerAvailable else {
                 return .failure(.failed(environment.newsUnavailableText))
             }
@@ -114,7 +136,13 @@ extension LocalAgentActionDispatcher {
             }
             guard let raw = params["set"] else {
                 return confirmIfNeeded(rule, request(L.newsFeedbackActions.seeYourNewsTopics)).flatMap { () -> Result<Any, LocalAgentActionError> in
-                    .success(["topics": interests.map(\.json), "note": L.newsFeedbackActions.chooseTopicsNote])
+                    guard !self.environment.newsHidden else {
+                        return .failure(.failed(self.environment.newsHiddenText))
+                    }
+                    guard self.environment.newsServerAvailable else {
+                        return .failure(.failed(self.environment.newsUnavailableText))
+                    }
+                    return .success(["topics": interests.map(\.json), "note": L.newsFeedbackActions.chooseTopicsNote])
                 }
             }
             let wanted = (raw as? [Any]) ?? [raw]
@@ -133,6 +161,12 @@ extension LocalAgentActionDispatcher {
                 return .success(["topics": titles, "changed": false])
             }
             return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.newsFeedbackActions.changeNewsTopicsQuestion, text: titles.isEmpty ? L.newsFeedbackActions.clearTopicsConfirmation : L.newsFeedbackActions.setTopicsConfirmation(titles.joined(separator: ", ")), actionTitle: L.newsFeedbackActions.change)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                guard !self.environment.newsHidden else {
+                    return .failure(.failed(self.environment.newsHiddenText))
+                }
+                guard self.environment.newsServerAvailable else {
+                    return .failure(.failed(self.environment.newsUnavailableText))
+                }
                 if let error = self.environment.setNewsInterests(ids) {
                     return .failure(.failed(error))
                 }
@@ -145,6 +179,10 @@ extension LocalAgentActionDispatcher {
 }
 
 extension TelegramAgentEnvironment {
+    var newsHidden: Bool {
+        return LocalAgentHooks.shared?.isNewsHidden?() == true
+    }
+
     var newsAccess: LocalAgentNewsAccess {
         return LocalAgentHooks.shared?.newsAccess?(context) ?? .unavailable
     }

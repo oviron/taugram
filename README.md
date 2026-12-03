@@ -28,6 +28,7 @@ These are always available.
 | **ID and data center** | Profiles show the ID in Bot API format and the data center. Click the ID to copy it. |
 | **Seconds in message time** | Message timestamps show seconds. |
 | **Hide stories** | Removes stories from the chat list. |
+| **Hide news** | Removes the News tab, channel News bar, background News preloading and News AI actions, restoring the Contacts tab. |
 
 Chat lock protects the interface, not the disk. The local database is encrypted only when the app passcode is on.
 
