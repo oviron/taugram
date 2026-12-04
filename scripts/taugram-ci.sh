@@ -96,34 +96,44 @@ check_loom() {
 
 sign_app() {
     APP="$1"
+    SIGN_IDENTITY="${TAUGRAM_SIGN_IDENTITY:-}"
+    if [ -z "$SIGN_IDENTITY" ]; then
+        if [ "${CI:-false}" != "true" ] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"Taugram Local Signing"'; then
+            SIGN_IDENTITY="Taugram Local Signing"
+        else
+            SIGN_IDENTITY="-"
+        fi
+    fi
+    echo "Signing $APP with identity: $SIGN_IDENTITY"
+
     if [ -d "$APP/Contents/Frameworks/Sparkle.framework" ]; then
         if [ -x "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" ]; then
-            codesign --force --sign - --timestamp=none "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate"
+            codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate"
         fi
         if [ -d "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app" ]; then
-            codesign --force --sign - --timestamp=none "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app"
+            codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app"
         fi
     fi
 
     find "$APP" -depth \( -name "*.framework" -o -name "*.dylib" \) | while IFS= read -r item; do
-        codesign --force --sign - --timestamp=none "$item"
+        codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$item"
     done
 
     find "$APP" -path "*/Contents/XPCServices/*.xpc" -maxdepth 6 | while IFS= read -r xpc; do
         name="$(basename "$xpc" .xpc)"
         ent="Telegram-Mac/$name/$name.entitlements"
         if [ -f "$ent" ]; then
-            codesign --force --options runtime --sign - --timestamp=none --entitlements "$ent" "$xpc"
+            codesign --force --options runtime --sign "$SIGN_IDENTITY" --timestamp=none --entitlements "$ent" "$xpc"
         else
-            codesign --force --options runtime --sign - --timestamp=none "$xpc"
+            codesign --force --options runtime --sign "$SIGN_IDENTITY" --timestamp=none "$xpc"
         fi
     done
 
     if [ -d "$APP/Contents/PlugIns/TelegramShare.appex" ]; then
-        codesign --force --sign - --timestamp=none --entitlements "TelegramShare/TelegramShare.entitlements" "$APP/Contents/PlugIns/TelegramShare.appex"
+        codesign --force --sign "$SIGN_IDENTITY" --timestamp=none --entitlements "TelegramShare/TelegramShare.entitlements" "$APP/Contents/PlugIns/TelegramShare.appex"
     fi
 
-    codesign --force --sign - --timestamp=none --entitlements "Telegram-Mac/Telegram-Mac.entitlements" "$APP"
+    codesign --force --sign "$SIGN_IDENTITY" --timestamp=none --entitlements "Telegram-Mac/Telegram-Mac.entitlements" "$APP"
     codesign --verify --deep --strict "$APP"
 }
 
