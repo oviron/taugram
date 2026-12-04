@@ -1,0 +1,30 @@
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import taugram
+import ui
+
+state data = ["ready": false, "entries": []] from taugram.mcpLog()
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Card {
+            Row(id: "clear") {
+                RowTitle(text: "Clear Log", color: "red")
+                Spacer()
+            }.onTap { taugram.mcpClear() }
+        }
+        SectionGap()
+        if count(data.entries) == 0 {
+            Header(text: "No agent requests yet.")
+        } else {
+            Card {
+                for entry, i in data.entries key entry.id {
+                    if i > 0 { RowSeparator() }
+                    Text(entry.text).font(.body).color(entry.ok ? "text" : "red").padding(h: 14, v: 10).fillWidth()
+                }
+            }
+        }
+    }
+}

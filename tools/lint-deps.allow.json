@@ -1,0 +1,15 @@
+{
+  "ChatUI -> TauSettings": "Taugram message marks, swipe actions, contributor badges and chat lock",
+  "ChatUI -> TauSpeech": "Taugram on-device voice transcription client integration",
+  "EntertainmentUI -> Reactions": "Direct dependency after removing Reactions from TelegramContext",
+  "InputTextView -> TGModernGrowingTextView": "Hosts LoomInputControl moved out of InputDataUI hub",
+  "QuickSwitcher -> TauSettings": "Taugram multi-account limit in account switcher",
+  "SceneEffects -> Reactions": "Direct dependency after removing Reactions from TelegramContext",
+  "SettingsUI -> TauSettings": "Taugram account limit and Google translation toggle integration",
+  "TauSettingsUI -> AlertsUI": "Confirmations and alerts for Taugram MCP and chat lock",
+  "TauSettingsUI -> TauSettings": "Backing preferences, contributors, MCP server and chat lock model",
+  "TauSettingsUI -> TauSpeech": "Offline speech model selection, download and removal UI",
+  "TauSpeechEngine -> FluidAudio": "On-device Parakeet speech recognition backend inside XPC service",
+  "TauSpeechEngine -> TauSpeechProtocol": "Shared XPC protocol between TauSpeechEngine and TauSpeech",
+  "TauSpeechEngine -> WhisperKit": "On-device Whisper speech recognition backend inside XPC service"
+}

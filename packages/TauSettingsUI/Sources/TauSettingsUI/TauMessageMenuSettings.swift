@@ -1,57 +1,49 @@
 import Cocoa
 import TGUIKit
 import SwiftSignalKit
-import TelegramTheme
+import TelegramContext
 import InputDataUI
-import GeneralRows
+import LoomCore
+import LoomUI
+import LoomTelegram
 import TauSettings
 
-private func _id_menu_item(_ item: TauMessageMenuItem) -> InputDataIdentifier {
-    return InputDataIdentifier("_id_menu_item_\(item.rawValue)")
-}
-
-private func menuEntries(_ hidden: [String]) -> [InputDataEntry] {
-    var entries: [InputDataEntry] = []
-    var sectionId: Int32 = 0
-    var index: Int32 = 0
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    //TODOLANG
-    entries.append(.desc(sectionId: sectionId, index: index, text: .plain("SHOW IN MESSAGE MENU"), data: .init(color: theme.colors.listGrayText, viewType: .textTopItem)))
-    index += 1
-
-    let items = TauMessageMenuItem.allCases
-    for item in items {
-        let shown = !hidden.contains(item.rawValue)
-        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_menu_item(item), data: .init(name: item.title, color: theme.colors.text, type: .switchable(shown), viewType: bestGeneralViewType(items, for: item), action: {
-            TauSettings.shared.update { current in
-                var current = current
-                if let index = current.hiddenMenuItems.firstIndex(of: item.rawValue) {
-                    current.hiddenMenuItems.remove(at: index)
-                } else {
-                    current.hiddenMenuItems.append(item.rawValue)
-                }
-                return current
+func TauMessageMenuController(context: any AccountContextProtocol) -> ViewController {
+    guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
+        return ViewController()
+    }
+    let libraries = LoomLibraries([LoomTelegramLibraries.taugram])
+    libraries.implementSource("taugram.messageMenu") { _, _, push in
+        let signal = TauSettings.shared.signal |> map { $0.hiddenMenuItems } |> distinctUntilChanged |> deliverOnMainQueue
+        let disposable = signal.start(next: { hidden in
+            let items: [Value] = TauMessageMenuItem.allCases.map { item in
+                .record([
+                    "id": .string(item.rawValue),
+                    "title": .string(item.title),
+                    "on": .bool(!hidden.contains(item.rawValue)),
+                ])
             }
-        })))
-        index += 1
+            push(.record(["ready": .bool(true), "items": .list(items)]))
+        })
+        return { disposable.dispose() }
     }
-
-    //TODOLANG
-    entries.append(.desc(sectionId: sectionId, index: index, text: .plain("Hidden items only leave the right-click menu. Keyboard shortcuts and swipe actions still work."), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
-    index += 1
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-    return entries
-}
-
-func TauMessageMenuController() -> InputDataController {
-    let signal = TauSettings.shared.signal |> map { $0.hiddenMenuItems } |> distinctUntilChanged |> deliverOnPrepareQueue |> map { hidden in
-        return InputDataSignalValue(entries: menuEntries(hidden))
+    libraries.implementAction("taugram.menuToggle") { args, _ in
+        guard let raw = args.first?.text, let item = TauMessageMenuItem(rawValue: raw) else { return }
+        TauSettings.shared.update { current in
+            var current = current
+            if let index = current.hiddenMenuItems.firstIndex(of: item.rawValue) {
+                current.hiddenMenuItems.remove(at: index)
+            } else {
+                current.hiddenMenuItems.append(item.rawValue)
+            }
+            return current
+        }
     }
-    //TODOLANG
-    return InputDataController(dataSignal: signal, title: "Message Menu", hasDone: false, identifier: "taugram-message-menu")
+    return LoomScreens.make(
+        .bundled(id: "tau.messagemenu", bundle: .module),
+        environment: environment,
+        account: context,
+        title: "Message Menu",
+        libraries: libraries
+    ) ?? ViewController()
 }

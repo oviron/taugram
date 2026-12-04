@@ -5,7 +5,8 @@ import Localization
 import TauSettings
 
 final class TauForceSwipe {
-    private weak var item: ChatRowItem?
+    private weak var item: (any ChatHistoryMessageRow)?
+    private var completeReveal: (() -> Void)?
     private let disposable = MetaDisposable()
 
     deinit {
@@ -16,30 +17,33 @@ final class TauForceSwipe {
         return TauSettings.shared.current.forceSwipeAction.flatMap(TauSwipeAction.init(rawValue:))
     }
 
-    func begin(_ item: ChatRowItem) {
+    func begin(_ item: any ChatHistoryMessageRow, completeReveal: @escaping () -> Void) {
         self.item = item
+        self.completeReveal = completeReveal
     }
 
     func handlePress(window: Window) -> Bool {
         guard window.inLiveSwiping, let item = self.item, let action = self.action else {
             return false
         }
+        let finish = self.completeReveal
         self.item = nil
-        (item.view as? RevealTableView)?.completeReveal(direction: .none)
+        self.completeReveal = nil
+        finish?()
         window.abortSwiping()
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         self.perform(action, item: item)
         return true
     }
 
-    private func perform(_ action: TauSwipeAction, item: ChatRowItem) {
+    private func perform(_ action: TauSwipeAction, item: any ChatHistoryMessageRow) {
         switch action {
         case .forward:
-            _ = item.forwardAction()
+            _ = item.historyRowActions.forward()
         case .edit:
-            _ = item.editAction()
+            _ = item.historyRowActions.edit()
         case .react:
-            _ = item.reactAction()
+            _ = item.historyRowActions.react()
         case .copy:
             self.invokeMenu(item, titles: tauMenuTitles(.copy))
         case .pin:
@@ -49,11 +53,11 @@ final class TauForceSwipe {
         case .delete:
             self.invokeMenu(item, titles: tauMenuTitles(.delete))
         case .saveToSaved:
-            self.invokeMenu(item, titles: tauMenuTitles(.forward), submenuTitle: strings().peerSavedMessages)
+            self.invokeMenu(item, titles: tauMenuTitles(.forward), submenuTitle: L.peer.savedMessages)
         }
     }
 
-    private func invokeMenu(_ item: ChatRowItem, titles: [String], submenuTitle: String? = nil) {
+    private func invokeMenu(_ item: any ChatHistoryMessageRow, titles: [String], submenuTitle: String? = nil) {
         guard let message = item.message else {
             return
         }

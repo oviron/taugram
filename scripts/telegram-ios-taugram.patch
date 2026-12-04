@@ -1,5 +1,5 @@
 diff --git a/submodules/TelegramCore/Sources/Account/AccountManager.swift b/submodules/TelegramCore/Sources/Account/AccountManager.swift
-index c3c37c555de662b93fa00d8d5cfec50c5ed5f661..e319a7bdfe0a218aa8b2d1e64c97332160356f33 100644
+index 6e92795fe54fb12506144f2ecc236d6c32c55c24..9572cf06b4bbb1a8a7c2df8fb302080c75884cab 100644
 --- a/submodules/TelegramCore/Sources/Account/AccountManager.swift
 +++ b/submodules/TelegramCore/Sources/Account/AccountManager.swift
 @@ -140,6 +140,8 @@ private var declaredEncodables: Void = {
@@ -11,6 +11,40 @@ index c3c37c555de662b93fa00d8d5cfec50c5ed5f661..e319a7bdfe0a218aa8b2d1e64c973321
      declareEncodable(ReplyMarkupMessageAttribute.self, f: { ReplyMarkupMessageAttribute(decoder: $0) })
      declareEncodable(OutgoingChatContextResultMessageAttribute.self, f: { OutgoingChatContextResultMessageAttribute(decoder: $0) })
      declareEncodable(HttpReferenceMediaResource.self, f: { HttpReferenceMediaResource(decoder: $0) })
+diff --git a/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift b/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift
+index 52a6edee290aef51e8ad7901cc76e15a28306520..9b1d937ec9ef78b264bfc3f22f868f6f6bd5a818 100644
+--- a/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift
++++ b/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift
+@@ -766,9 +766,10 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
+     }
+ }
+ 
+-private let sharedQueue = Queue()
++private let accountManagerSharedQueue = Queue() // Taugram
+ 
+ public final class AccountManager<Types: AccountManagerTypes> {
++    public static var sharedQueue: Queue { return accountManagerSharedQueue } // Taugram
+     public let basePath: String
+     public let mediaBox: MediaBox
+     private let queue: Queue
+@@ -781,7 +782,7 @@ public final class AccountManager<Types: AccountManagerTypes> {
+     }
+     
+     public init(basePath: String, isTemporary: Bool, isReadOnly: Bool, useCaches: Bool, removeDatabaseOnError: Bool, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters? = nil) {
+-        self.queue = sharedQueue
++        self.queue = accountManagerSharedQueue // Taugram
+         self.basePath = basePath
+         var temporarySessionId: Int64 = 0
+         arc4random_buf(&temporarySessionId, 8)
+@@ -821,7 +822,7 @@ public final class AccountManager<Types: AccountManagerTypes> {
+     }
+     
+     public static func openReadOnly(basePath: String, useCaches: Bool, removeDatabaseOnError: Bool, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters? = nil) -> AccountManager<Types>? {
+-        let queue = sharedQueue
++        let queue = accountManagerSharedQueue // Taugram
+         var temporarySessionId: Int64 = 0
+         arc4random_buf(&temporarySessionId, 8)
+         var impl: AccountManagerImpl<Types>?
 diff --git a/submodules/TelegramCore/Sources/Network/FetchV2.swift b/submodules/TelegramCore/Sources/Network/FetchV2.swift
 index c916f267d9232cea1f3362aa5c365174531b46b4..537f7c9be91e7947c470b257d33ee84c7d5fe9c3 100644
 --- a/submodules/TelegramCore/Sources/Network/FetchV2.swift
@@ -34,7 +68,7 @@ index c916f267d9232cea1f3362aa5c365174531b46b4..537f7c9be91e7947c470b257d33ee84c
                  state.partSize = max(state.minPartSize, fastDownloadSmallPartSize)
              }
 diff --git a/submodules/TelegramCore/Sources/Network/MultipartUpload.swift b/submodules/TelegramCore/Sources/Network/MultipartUpload.swift
-index c9ae018ca466f62b276489b1a25317dc1d77ed71..21b5b2511a1bef76fe43a3803591df3926967ddf 100644
+index 1dba02a70438a5269bbbedea477efe922254ad8c..3adab2af88ed548b23689e9fabc59deb5d0bbd1b 100644
 --- a/submodules/TelegramCore/Sources/Network/MultipartUpload.swift
 +++ b/submodules/TelegramCore/Sources/Network/MultipartUpload.swift
 @@ -155,6 +155,8 @@ final class MultipartUploadManager {
@@ -47,10 +81,10 @@ index c9ae018ca466f62b276489b1a25317dc1d77ed71..21b5b2511a1bef76fe43a3803591df39
              self.parallelParts = 3
          }
 diff --git a/submodules/TelegramCore/Sources/State/AccountViewTracker.swift b/submodules/TelegramCore/Sources/State/AccountViewTracker.swift
-index 964f7602e1ef27ff35a02dddfe321effff5e3e9c..e23d46d0644d406553b7156c1fa63fb7ad06ede3 100644
+index 22a5128f21667ea9a35c5c69c454bab15b593e41..4aa9706e8c3979a21745e64f11cb62c1757795d7 100644
 --- a/submodules/TelegramCore/Sources/State/AccountViewTracker.swift
 +++ b/submodules/TelegramCore/Sources/State/AccountViewTracker.swift
-@@ -736,7 +736,7 @@ public final class AccountViewTracker {
+@@ -852,7 +852,7 @@ public final class AccountViewTracker {
                              guard let peer = transaction.getPeer(peerId), let inputPeer = apiInputPeer(peer) else {
                                  return .complete()
                              }
@@ -59,7 +93,7 @@ index 964f7602e1ef27ff35a02dddfe321effff5e3e9c..e23d46d0644d406553b7156c1fa63fb7
                              |> map(Optional.init)
                              |> `catch` { _ -> Signal<Api.messages.MessageViews?, NoError> in
                                  return .single(nil)
-@@ -985,11 +985,11 @@ public final class AccountViewTracker {
+@@ -1027,11 +1027,11 @@ public final class AccountViewTracker {
                                  let request: Signal<Bool, MTRpcError>
                                  switch inputPeer {
                                  case .inputPeerChat, .inputPeerSelf, .inputPeerUser:
@@ -73,11 +107,35 @@ index 964f7602e1ef27ff35a02dddfe321effff5e3e9c..e23d46d0644d406553b7156c1fa63fb7
                                      |> map { _ in true }
                                  default:
                                      return .complete()
+diff --git a/submodules/TelegramCore/Sources/State/Core/SyncCoreReadStateExecutors.swift b/submodules/TelegramCore/Sources/State/Core/SyncCoreReadStateExecutors.swift
+index 737a85f0da92bf77381417327202edfa0d99075d..b8e63c2900df7b97610d1b4318391cf131a657b2 100644
+--- a/submodules/TelegramCore/Sources/State/Core/SyncCoreReadStateExecutors.swift
++++ b/submodules/TelegramCore/Sources/State/Core/SyncCoreReadStateExecutors.swift
+@@ -139,6 +139,9 @@ private func syncCorePeerReadPush(postbox: Postbox, network: Network, peerId: Pe
+             return .single(.pushed(content: SyncCoreReadStateAnswerBox(.nothing)))
+         }
+         let pushed = SyncCoreReadStateAnswerBox(.pushed(namespace: namespace, state: readState))
++        if TauCoreSettings.shared.ghost.hideReadReceipts { // Taugram
++            return .single(.pushed(content: pushed))
++        }
+         let sent: Signal<Void, SyncCoreRequestError>
+         if peerId.namespace == Namespaces.Peer.SecretChat {
+             // A read date of zero (nothing read yet, or a push no read accompanied) is not one the server takes
+@@ -279,6 +282,9 @@ private enum SyncCoreThreadReadRequest {
+ /// `messages.readDiscussion` otherwise (`PendingThreadReads.swift`). A chat or sub-peer that is not stored or cannot be
+ /// named is a definite answer (the old path drops it, logged).
+ private func syncCoreThreadReadPush(postbox: Postbox, network: Network, peerId: PeerId, threadId: Int64, maxId: Int32) -> Signal<SyncCoreReadStateAnswer, NoError> {
++    if TauCoreSettings.shared.ghost.hideReadReceipts { // Taugram
++        return .single(.pushed(content: SyncCoreReadStateAnswerBox(.threadPushed(maxId: maxId))))
++    }
+     return postbox.transaction { transaction -> SyncCoreThreadReadRequest? in
+         guard let peer = transaction.getPeer(peerId), let inputPeer = apiInputPeer(peer) else {
+             return nil
 diff --git a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
-index 3dc6c7d5b63ebd351a1e41b40b204f1b31090595..4341a62ed617106e3e509c39db6581f235dce227 100644
+index 436b47dbb574c59c29f6dfb81ebd567e92b9f39d..ca9b622b2f2e476ba53c775e483134beeb5d6e82 100644
 --- a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
 +++ b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
-@@ -991,6 +991,14 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
+@@ -1044,6 +1044,14 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
                                          }
                                          return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: updatedTags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
                                      })
@@ -92,7 +150,7 @@ index 3dc6c7d5b63ebd351a1e41b40b204f1b31090595..4341a62ed617106e3e509c39db6581f2
                                  } else {
                                      _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
                                      Logger.shared.log("HistoryValidation", "deleting message \(id) in \(id.peerId)")
-@@ -1174,7 +1182,7 @@ private func validateReplyThreadBatch(postbox: Postbox, network: Network, transa
+@@ -1248,7 +1256,7 @@ private func validateReplyThreadBatch(postbox: Postbox, network: Network, transa
                      }
                  
                      for id in removedMessageIds {
@@ -115,42 +173,42 @@ index 7256668bf953823b2c324642f04290174fbf3825..f6bc831d0262a02be7d0f65ccb621d14
              self.onlineTimer?.invalidate()
              self.onlineTimer = nil
 diff --git a/submodules/TelegramCore/Sources/State/ManagedConsumePersonalMessagesActions.swift b/submodules/TelegramCore/Sources/State/ManagedConsumePersonalMessagesActions.swift
-index bb453264dbfa8dd55c6d7d1b6284690db1158dbb..7356146fc6da3d26727d2f203d532df80b1cd295 100644
+index b05d265c2fd82d27d67c945a98a9a4305fc43adc..e1be108be8a370323b41eb4174f6463fd171ef56 100644
 --- a/submodules/TelegramCore/Sources/State/ManagedConsumePersonalMessagesActions.swift
 +++ b/submodules/TelegramCore/Sources/State/ManagedConsumePersonalMessagesActions.swift
-@@ -253,7 +253,7 @@ func managedReadReactionOrPollVoteActions(postbox: Postbox, network: Network, st
+@@ -224,7 +224,7 @@ func managedReadReactionOrPollVoteActions(postbox: Postbox, network: Network, st
  
  private func synchronizeConsumeMessageContents(transaction: Transaction, postbox: Postbox, network: Network, stateManager: AccountStateManager, id: MessageId) -> Signal<Void, NoError> {
      if id.peerId.namespace == Namespaces.Peer.CloudUser || id.peerId.namespace == Namespaces.Peer.CloudGroup {
--        return network.request(Api.functions.messages.readMessageContents(id: [id.id]))
-+        return network.tauGhost(\.hideContentConsumption).request(Api.functions.messages.readMessageContents(id: [id.id])) // Taugram
+-        return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
++        return requestRetryingTransientErrors(network.tauGhost(\.hideContentConsumption).request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" }) // Taugram
              |> map(Optional.init)
              |> `catch` { _ -> Signal<Api.messages.AffectedMessages?, NoError> in
                  return .single(nil)
-@@ -288,7 +288,7 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, postbox
+@@ -259,7 +259,7 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, postbox
              }
      } else if id.peerId.namespace == Namespaces.Peer.CloudChannel {
          if let peer = transaction.getPeer(id.peerId), let inputChannel = apiInputChannel(peer) {
--            return network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id]))
-+            return network.tauGhost(\.hideContentConsumption).request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])) // Taugram
+-            return requestRetryingTransientErrors(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" })
++            return requestRetryingTransientErrors(network.tauGhost(\.hideContentConsumption).request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" }) // Taugram
                  |> `catch` { _ -> Signal<Api.Bool, NoError> in
                      return .single(.boolFalse)
                  } |> mapToSignal { result -> Signal<Void, NoError> in
-@@ -322,7 +322,7 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, postbox
+@@ -293,7 +293,7 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, postbox
  
  private func synchronizeReadMessageReactionsOrPollVotes(transaction: Transaction, postbox: Postbox, network: Network, stateManager: AccountStateManager, id: MessageId) -> Signal<Void, NoError> {
      if id.peerId.namespace == Namespaces.Peer.CloudUser || id.peerId.namespace == Namespaces.Peer.CloudGroup {
--        return network.request(Api.functions.messages.readMessageContents(id: [id.id]))
-+        return network.tauGhost(\.hideContentConsumption).request(Api.functions.messages.readMessageContents(id: [id.id])) // Taugram
+-        return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
++        return requestRetryingTransientErrors(network.tauGhost(\.hideContentConsumption).request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" }) // Taugram
          |> map(Optional.init)
          |> `catch` { _ -> Signal<Api.messages.AffectedMessages?, NoError> in
              return .single(nil)
-@@ -365,7 +365,7 @@ private func synchronizeReadMessageReactionsOrPollVotes(transaction: Transaction
+@@ -335,7 +335,7 @@ private func synchronizeReadMessageReactionsOrPollVotes(transaction: Transaction
          }
      } else if id.peerId.namespace == Namespaces.Peer.CloudChannel {
          if let peer = transaction.getPeer(id.peerId), let inputChannel = apiInputChannel(peer) {
--            return network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id]))
-+            return network.tauGhost(\.hideContentConsumption).request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])) // Taugram
+-            return requestRetryingTransientErrors(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" })
++            return requestRetryingTransientErrors(network.tauGhost(\.hideContentConsumption).request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" }) // Taugram
              |> `catch` { _ -> Signal<Api.Bool, NoError> in
                  return .single(.boolFalse)
              }
@@ -177,45 +235,95 @@ index e8e08874bb16f409fa0ab474b127f76726745a98..e56a2fdf9e21c0a9006d482926b03fa6
                      return .single(.boolFalse)
                  }
 diff --git a/submodules/TelegramCore/Sources/State/ManagedSynchronizeConsumeMessageContentsOperations.swift b/submodules/TelegramCore/Sources/State/ManagedSynchronizeConsumeMessageContentsOperations.swift
-index b5ede6a809bb60cdf51183ad6019e0d4f9bbf31a..0c041ecd22d5a24ebbb4afff1b025cd4683ce823 100644
+index 8709b8cd90bad0198068214fc8ab3c5aae45d16f..c914392bc013fd2e214680226ba8c6463f6d38d4 100644
 --- a/submodules/TelegramCore/Sources/State/ManagedSynchronizeConsumeMessageContentsOperations.swift
 +++ b/submodules/TelegramCore/Sources/State/ManagedSynchronizeConsumeMessageContentsOperations.swift
-@@ -111,7 +111,7 @@ func managedSynchronizeConsumeMessageContentOperations(postbox: Postbox, network
+@@ -131,7 +131,7 @@ func managedSynchronizeConsumeMessageContentOperations(postbox: Postbox, network
  
- private func synchronizeConsumeMessageContents(transaction: Transaction, network: Network, stateManager: AccountStateManager, peerId: PeerId, operation: SynchronizeConsumeMessageContentsOperation) -> Signal<Void, NoError> {
+ private func synchronizeConsumeMessageContents(transaction: Transaction, network: Network, stateManager: AccountStateManager, peerId: PeerId, operation: SynchronizeConsumeMessageContentsOperation, once: SyncCoreOutboxAttempt? = nil) -> Signal<Void, NoError> {
      if peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.CloudGroup {
--        return network.request(Api.functions.messages.readMessageContents(id: operation.messageIds.map { $0.id }))
-+        return network.tauGhost(\.hideContentConsumption).request(Api.functions.messages.readMessageContents(id: operation.messageIds.map { $0.id })) // Taugram
+-        return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: operation.messageIds.map { $0.id })), once: once, logTag: "SynchronizeConsumeMessageContents", describe: { "messages.readMessageContents" })
++        return requestRetryingTransientErrors(network.tauGhost(\.hideContentConsumption).request(Api.functions.messages.readMessageContents(id: operation.messageIds.map { $0.id })), once: once, logTag: "SynchronizeConsumeMessageContents", describe: { "messages.readMessageContents" }) // Taugram
          |> map(Optional.init)
          |> `catch` { _ -> Signal<Api.messages.AffectedMessages?, NoError> in
              return .single(nil)
-@@ -128,7 +128,7 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, network
+@@ -148,7 +148,7 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, network
          }
      } else if peerId.namespace == Namespaces.Peer.CloudChannel {
          if let peer = transaction.getPeer(peerId), let inputChannel = apiInputChannel(peer) {
--            return network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: operation.messageIds.map { $0.id }))
-+            return network.tauGhost(\.hideContentConsumption).request(Api.functions.channels.readMessageContents(channel: inputChannel, id: operation.messageIds.map { $0.id })) // Taugram
+-            return requestRetryingTransientErrors(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: operation.messageIds.map { $0.id })), once: once, logTag: "SynchronizeConsumeMessageContents", describe: { "channels.readMessageContents" })
++            return requestRetryingTransientErrors(network.tauGhost(\.hideContentConsumption).request(Api.functions.channels.readMessageContents(channel: inputChannel, id: operation.messageIds.map { $0.id })), once: once, logTag: "SynchronizeConsumeMessageContents", describe: { "channels.readMessageContents" }) // Taugram
              |> map(Optional.init)
              |> `catch` { _ -> Signal<Api.Bool?, NoError> in
                  return .single(nil)
 diff --git a/submodules/TelegramCore/Sources/State/ManagedSynchronizeViewStoriesOperations.swift b/submodules/TelegramCore/Sources/State/ManagedSynchronizeViewStoriesOperations.swift
-index e38c0f96c77041c97293f8cc2c0386ebf62274ed..0d0e253578e682add1b30947902353300e2fca2b 100644
+index 342fef3208e36bd313a5abe59d7d1bc86a912ed0..6f5e40865ccf5a3092d9736d78335dc45c2638d4 100644
 --- a/submodules/TelegramCore/Sources/State/ManagedSynchronizeViewStoriesOperations.swift
 +++ b/submodules/TelegramCore/Sources/State/ManagedSynchronizeViewStoriesOperations.swift
-@@ -122,7 +122,7 @@ private func pushStoriesAreSeen(postbox: Postbox, network: Network, stateManager
+@@ -136,7 +136,7 @@ private func pushStoriesAreSeen(postbox: Postbox, network: Network, stateManager
      guard let inputPeer = apiInputPeer(peer) else {
          return .complete()
      }
--    return network.request(Api.functions.stories.readStories(peer: inputPeer, maxId: operation.storyId))
-+    return network.tauGhost(\.hideStoryViews).request(Api.functions.stories.readStories(peer: inputPeer, maxId: operation.storyId)) // Taugram
+-    return requestRetryingTransientErrors(network.request(Api.functions.stories.readStories(peer: inputPeer, maxId: operation.storyId)), once: once, logTag: "SynchronizeViewStories", describe: { "stories.readStories" })
++    return requestRetryingTransientErrors(network.tauGhost(\.hideStoryViews).request(Api.functions.stories.readStories(peer: inputPeer, maxId: operation.storyId)), once: once, logTag: "SynchronizeViewStories", describe: { "stories.readStories" }) // Taugram
      |> `catch` { _ -> Signal<[Int32], NoError> in
          return .single([])
      }
+diff --git a/submodules/TelegramCore/Sources/State/PendingThreadReads.swift b/submodules/TelegramCore/Sources/State/PendingThreadReads.swift
+index 645c51d3f5e5c577884bd3a32d8c19fc87c98253..0b669968b668a9718a4421fe681f2216d219e062 100644
+--- a/submodules/TelegramCore/Sources/State/PendingThreadReads.swift
++++ b/submodules/TelegramCore/Sources/State/PendingThreadReads.swift
+@@ -35,6 +35,9 @@ private func pendingThreadReadItems(_ entry: PreferencesEntry?) -> [PendingThrea
+ /// by `managedThreadReadPushes`: `messages.readSavedHistory` for a monoforum (the thread is the sub-peer),
+ /// `messages.readDiscussion` otherwise.
+ func addPendingThreadRead(transaction: Transaction, peerId: PeerId, threadId: Int64, maxId: Int32) {
++    if TauCoreSettings.shared.ghost.hideReadReceipts { // Taugram
++        return
++    }
+     transaction.updatePreferencesEntry(key: PreferencesKeys.pendingThreadReads, { entry in
+         var items = pendingThreadReadItems(entry)
+         if let index = items.firstIndex(where: { $0.peerId == peerId.toInt64() && $0.threadId == threadId }) {
+@@ -98,19 +101,23 @@ private func pushThreadRead(postbox: Postbox, network: Network, item: PendingThr
+     }
+     |> mapToSignal { request -> Signal<Never, NoError> in
+         let sent: Signal<Void, NoError>
+-        switch request {
+-        case nil:
+-            Logger.shared.log("SynchronizePeerReadStates", "\(peerId) thread \(item.threadId): read to \(item.maxId) cannot be sent (the chat is not stored or cannot be named); dropped")
++        if TauCoreSettings.shared.ghost.hideReadReceipts { // Taugram
+             sent = .single(Void())
+-        case let .discussion(inputPeer)?:
+-            sent = readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: item.threadId), readMaxId: item.maxId)), describe: { "\(peerId) thread \(item.threadId): messages.readDiscussion(\(item.maxId))" })
+-            |> map { _ -> Void in
+-                return Void()
+-            }
+-        case let .savedHistory(inputPeer, subPeer)?:
+-            sent = readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeer, maxId: item.maxId)), describe: { "\(peerId) thread \(item.threadId): messages.readSavedHistory(\(item.maxId))" })
+-            |> map { _ -> Void in
+-                return Void()
++        } else {
++            switch request {
++            case nil:
++                Logger.shared.log("SynchronizePeerReadStates", "\(peerId) thread \(item.threadId): read to \(item.maxId) cannot be sent (the chat is not stored or cannot be named); dropped")
++                sent = .single(Void())
++            case let .discussion(inputPeer)?:
++                sent = readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: item.threadId), readMaxId: item.maxId)), describe: { "\(peerId) thread \(item.threadId): messages.readDiscussion(\(item.maxId))" })
++                |> map { _ -> Void in
++                    return Void()
++                }
++            case let .savedHistory(inputPeer, subPeer)?:
++                sent = readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeer, maxId: item.maxId)), describe: { "\(peerId) thread \(item.threadId): messages.readSavedHistory(\(item.maxId))" })
++                |> map { _ -> Void in
++                    return Void()
++                }
+             }
+         }
+         return sent
 diff --git a/submodules/TelegramCore/Sources/State/StoredMessageConfirmation.swift b/submodules/TelegramCore/Sources/State/StoredMessageConfirmation.swift
-index 49d68a3791e25e97ce82d98076fc54ae4d50aca6..0a55b09847ef451814c43ffbe89aaf99f15758c7 100644
+index 4f072ed1996e935665e91b14e1c26535a2c1e9e9..2ad05d15386f7d5e55230bdc44932f0f77b3be36 100644
 --- a/submodules/TelegramCore/Sources/State/StoredMessageConfirmation.swift
 +++ b/submodules/TelegramCore/Sources/State/StoredMessageConfirmation.swift
-@@ -213,7 +213,7 @@ func confirmStoredMessages(accountPeerId: PeerId, postbox: Postbox, source: Fetc
+@@ -271,7 +271,7 @@ func confirmStoredMessagesOnce(accountPeerId: PeerId, postbox: Postbox, source:
  func deleteStoredMessagesAsReceivedDeletion(transaction: Transaction, mediaBox: MediaBox, ids: [MessageId]) -> [MessageId] {
      var regularIds: [MessageId] = []
      var channelIds: [MessageId] = []
@@ -225,19 +333,19 @@ index 49d68a3791e25e97ce82d98076fc54ae4d50aca6..0a55b09847ef451814c43ffbe89aaf99
              channelIds.append(id)
          } else {
 diff --git a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
-index cf1ab15d9cfae956abcb53bf5060db525b32448d..07a894a063943e0337823d07e9d5f4c8d3a67d46 100644
+index 5244f7b51f129609dabde94b66ae2766878c6915..bc07ee8551f21cd430d810e77575e4d5e043120e 100644
 --- a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
 +++ b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
-@@ -275,7 +275,7 @@ extension ReplayContext {
-     
-     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
+@@ -328,7 +328,7 @@ extension ReplayContext {
+         // An id that names no stored message names no chat: the counters that could count it are forgotten.
+         let attributed = transaction.messageIdsForGlobalIds(ids).count
          var resourceIds: [MediaResourceId] = []
 -        transaction.deleteMessagesWithGlobalIds(ids, forEachMedia: { media in
 +        transaction.deleteMessagesWithGlobalIds(tauKeepDeletedMessages(transaction: transaction, globalIds: ids), forEachMedia: { media in // Taugram
              addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
          })
          if !resourceIds.isEmpty {
-@@ -285,7 +285,7 @@ extension ReplayContext {
+@@ -341,7 +341,7 @@ extension ReplayContext {
      }
      
      func applyDeleteMessages(_ ids: [MessageId]) {
@@ -246,7 +354,7 @@ index cf1ab15d9cfae956abcb53bf5060db525b32448d..07a894a063943e0337823d07e9d5f4c8
              self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
          })
          deletedMessageIds.append(contentsOf: ids.map { .messageId($0) })
-@@ -295,6 +295,9 @@ extension ReplayContext {
+@@ -351,6 +351,9 @@ extension ReplayContext {
          if let message = transaction.getMessage(id) {
              updatePeerChatInclusionWithMinTimestamp(transaction: transaction, id: id.peerId, minTimestamp: message.timestamp, forceRootGroupIfNotExists: false)
          }
@@ -256,7 +364,7 @@ index cf1ab15d9cfae956abcb53bf5060db525b32448d..07a894a063943e0337823d07e9d5f4c8
          var resourceIds: [MediaResourceId] = []
          transaction.deleteMessagesInRange(peerId: id.peerId, namespace: id.namespace, minId: 1, maxId: id.id, forEachMedia: { media in
              addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
-@@ -317,7 +320,11 @@ extension ReplayContext {
+@@ -373,7 +376,11 @@ extension ReplayContext {
                  generatedEvent = reactionGeneratedEvent(previousMessage.reactionsAttribute, message.reactionsAttribute, message: message, transaction: transaction)
              }
  
@@ -282,25 +390,10 @@ index 6219a0cd4bc9eb724fa487c793cf7b4d6b70ce8b..d87a71941b624861389ff636a6e873f7
                  updatedTypingActivities[chatPeerId] = [peerId: activity]
              } else {
 diff --git a/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift b/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
-index b2e65895ccd2f29f003474b051fee81c6f3819ed..1e172d9feb5355a929d565b63b621bd0e7689c44 100644
+index ab5370048d1bd13856e1696ee775ebcdc2c48fe9..c31d25590d33e668156ad09b923a78583dbc8c09 100644
 --- a/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
 +++ b/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
-@@ -212,6 +212,14 @@ private func validatePeerReadState(network: Network, postbox: Postbox, stateMana
-                         case let .idBased(localMaxIncomingReadId, _, _, _, _):
-                             if case let .idBased(updatedMaxIncomingReadId, _, _, updatedCount, updatedMarkedUnread) = readState {
-                                 if localReadMarkIsAheadOfServer(localMaxIncomingReadId: localMaxIncomingReadId, serverMaxIncomingReadId: updatedMaxIncomingReadId, serverCount: updatedCount, serverMarkedUnread: updatedMarkedUnread) {
-+                                    if TauCoreSettings.shared.ghost.hideReadReceipts { // Taugram
-+
-+                                        transaction.confirmSynchronizedIncomingReadState(peerId) // Taugram
-+
-+                                        return nil // Taugram
-+
-+                                    } // Taugram
-+
-                                     return .retry
-                                 }
-                             }
-@@ -252,6 +260,12 @@ private func validatePeerReadState(network: Network, postbox: Postbox, stateMana
+@@ -282,6 +282,12 @@ private func validatePeerReadState(network: Network, postbox: Postbox, stateMana
  }
  
  private func pushPeerReadState(network: Network, postbox: Postbox, stateManager: AccountStateManager, peerId: PeerId, readState: PeerReadState) -> Signal<PeerReadState, PeerReadStateValidationError> {
@@ -311,13 +404,13 @@ index b2e65895ccd2f29f003474b051fee81c6f3819ed..1e172d9feb5355a929d565b63b621bd0
 +    } // Taugram
 +
      if peerId.namespace == Namespaces.Peer.SecretChat {
-         // Decide whether a request is needed before looking the peer up: inputSecretChat goes
-         // through loadedPeerWithId, which never emits when the peer row is missing and fails
+         // Decide whether a request is needed before looking the peer up: inputSecretChat fails
+         // with .retry when the peer is not a TelegramSecretChat, which would respin an operation
 diff --git a/submodules/TelegramCore/Sources/SyncCore/SyncCore_StandaloneAccountTransaction.swift b/submodules/TelegramCore/Sources/SyncCore/SyncCore_StandaloneAccountTransaction.swift
-index 91c5c772f3abbc45895387981e3f960ac2628938..555ee97852875c1b75d8294d8a4576ce52dde2f4 100644
+index 9fc2a6caa45e564b2fb767e69d04726c00f6be96..2c18b21b02e93b316e3beec0061171927cbf2217 100644
 --- a/submodules/TelegramCore/Sources/SyncCore/SyncCore_StandaloneAccountTransaction.swift
 +++ b/submodules/TelegramCore/Sources/SyncCore/SyncCore_StandaloneAccountTransaction.swift
-@@ -123,6 +123,7 @@ public let telegramPostboxSeedConfiguration: SeedConfiguration = {
+@@ -122,6 +122,7 @@ public let telegramPostboxSeedConfiguration: SeedConfiguration = {
              if previous.isEmpty {
                  return
              }
@@ -749,52 +842,6 @@ index 0000000000000000000000000000000000000000..2864b8b23e7bdb65db51a8c04b173f92
 +    }
 +    return false
 +}
-diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift
-index 0e26cab4c2631a986deb1f9bbdbd6b056a7087b4..d0e992b60d60e4e25e1ac5946b9dc12d1bcca362 100644
---- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift
-+++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift
-@@ -219,11 +219,11 @@ func _internal_toggleForumThreadUnreadMarkInteractively(transaction: Transaction
-             
-             if peer.isForum {
-                 if let inputPeer = apiInputPeer(peer) {
--                    let _ = network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: threadId), readMaxId: messageIndex.id.id)).start()
-+                    let _ = network.tauGhost(\.hideReadReceipts).request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: threadId), readMaxId: messageIndex.id.id)).start() // Taugram
-                 }
-             } else if peer.isMonoForum {
-                 if let inputPeer = apiInputPeer(peer), let subPeer = transaction.getPeer(PeerId(threadId)).flatMap(apiInputPeer) {
--                    let _ = network.request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeer, maxId: messageIndex.id.id)).start()
-+                    let _ = network.tauGhost(\.hideReadReceipts).request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeer, maxId: messageIndex.id.id)).start() // Taugram
-                 }
-             }
-         }
-@@ -255,11 +255,11 @@ func _internal_markForumThreadAsReadInteractively(transaction: Transaction, netw
-         
-         if peer.isForum {
-             if let inputPeer = apiInputPeer(peer) {
--                let _ = network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: threadId), readMaxId: messageIndex.id.id)).start()
-+                let _ = network.tauGhost(\.hideReadReceipts).request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: threadId), readMaxId: messageIndex.id.id)).start() // Taugram
-             }
-         } else if peer.isMonoForum {
-             if let inputPeer = apiInputPeer(peer), let subPeer = transaction.getPeer(PeerId(threadId)).flatMap(apiInputPeer) {
--                let _ = network.request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeer, maxId: messageIndex.id.id)).start()
-+                let _ = network.tauGhost(\.hideReadReceipts).request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeer, maxId: messageIndex.id.id)).start() // Taugram
-             }
-         }
-     }
-@@ -297,11 +297,11 @@ func _internal_togglePeerUnreadMarkInteractively(transaction: Transaction, netwo
-                 
-                 if peer.isForum {
-                     if let inputPeer = apiInputPeer(peer) {
--                        let _ = network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: item.threadId), readMaxId: messageIndex.id.id)).start()
-+                        let _ = network.tauGhost(\.hideReadReceipts).request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: item.threadId), readMaxId: messageIndex.id.id)).start() // Taugram
-                     }
-                 } else if peer.isMonoForum {
-                     if let inputPeer = apiInputPeer(peer), let subPeer = transaction.getPeer(PeerId(item.threadId)).flatMap(apiInputPeer) {
--                        let _ = network.request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeer, maxId: messageIndex.id.id)).start()
-+                        let _ = network.tauGhost(\.hideReadReceipts).request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeer, maxId: messageIndex.id.id)).start() // Taugram
-                     }
-                 }
-             }
 diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/MarkAllChatsAsRead.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/MarkAllChatsAsRead.swift
 index 819a71ca0c0543c9866ac39ec762b875692a7d3e..067c70c06acabd1308a2450dc6676630d8a0579a 100644
 --- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/MarkAllChatsAsRead.swift
@@ -818,7 +865,7 @@ index 819a71ca0c0543c9866ac39ec762b875692a7d3e..067c70c06acabd1308a2450dc6676630
                                  |> `catch` { _ -> Signal<Api.messages.AffectedMessages?, NoError> in
                                      return .single(nil)
 diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/MarkMessageContentAsConsumedInteractively.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/MarkMessageContentAsConsumedInteractively.swift
-index 79f901067eec4df0881d7bf03d06e8b86893b716..d21754042e8e4751de53a896c16441988fe4aa8c 100644
+index 5180a009d786fe348801e2bb39852b0fc9b79b7c..a3da5f5b9a3065e3c9fc946cad443982d09fec44 100644
 --- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/MarkMessageContentAsConsumedInteractively.swift
 +++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/MarkMessageContentAsConsumedInteractively.swift
 @@ -6,6 +6,9 @@ import SwiftSignalKit
@@ -831,30 +878,8 @@ index 79f901067eec4df0881d7bf03d06e8b86893b716..d21754042e8e4751de53a896c1644198
              var updateMessage = false
              var updatedAttributes = message.attributes
              
-diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/ReplyThreadHistory.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/ReplyThreadHistory.swift
-index 04945389638f5bf66324fd44010a8b69d8ab0d5e..d32e2e03d632edf79931dfd8aa0c07ada30f31e7 100644
---- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/ReplyThreadHistory.swift
-+++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/ReplyThreadHistory.swift
-@@ -389,7 +389,7 @@ private class ReplyThreadHistoryContextImpl {
-             }
- 
-             if let subPeerId {
--                let signal = strongSelf.account.network.request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeerId, maxId: messageIndex.id.id))
-+                let signal = strongSelf.account.network.tauGhost(\.hideReadReceipts).request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeerId, maxId: messageIndex.id.id)) // Taugram
-                 |> `catch` { _ -> Signal<Api.Bool, NoError> in
-                     return .single(.boolFalse)
-                 }
-@@ -398,7 +398,7 @@ private class ReplyThreadHistoryContextImpl {
-                 }
-                 strongSelf.readDisposable.set(signal.start())
-             } else {
--                var signal = strongSelf.account.network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: threadId), readMaxId: messageIndex.id.id))
-+                var signal = strongSelf.account.network.tauGhost(\.hideReadReceipts).request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: threadId), readMaxId: messageIndex.id.id)) // Taugram
-                 |> `catch` { _ -> Signal<Api.Bool, NoError> in
-                     return .single(.boolFalse)
-                 }
 diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/Stories.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/Stories.swift
-index e74f20743396547ad82771f9c53b97651b29e17f..d625574c8cb3f14c50d97e7a7c1ccd52ee58cab1 100644
+index 1974dcae7435c84b4b46af140be9bcb3b8c56cb6..dd233c034d1f9500302fb243618ea457d016cea8 100644
 --- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/Stories.swift
 +++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/Stories.swift
 @@ -2123,7 +2123,7 @@ func _internal_markStoryAsSeen(account: Account, peerId: PeerId, id: Int32, asPi
@@ -867,10 +892,10 @@ index e74f20743396547ad82771f9c53b97651b29e17f..d625574c8cb3f14c50d97e7a7c1ccd52
                  return .single(.boolFalse)
              }
 diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Peers/UpdateCachedPeerData.swift b/submodules/TelegramCore/Sources/TelegramEngine/Peers/UpdateCachedPeerData.swift
-index 9e71173b22c63316d76fd0929b9a7c57a5f96bd0..9b55e41fa9be7d7ccc4b1d73f055c8f6b97c5fdd 100644
+index 9f5454550e3c181399365518cedf87c0d13d219b..985958115d97bce5f374bf9b1dce7ea57254ac29 100644
 --- a/submodules/TelegramCore/Sources/TelegramEngine/Peers/UpdateCachedPeerData.swift
 +++ b/submodules/TelegramCore/Sources/TelegramEngine/Peers/UpdateCachedPeerData.swift
-@@ -968,7 +968,7 @@ func _internal_fetchAndUpdateCachedPeerData(accountPeerId: PeerId, peerId rawPee
+@@ -979,7 +979,7 @@ func _internal_fetchAndUpdateCachedPeerData(accountPeerId: PeerId, peerId rawPee
                                                      .withUpdatedShareTheme(channelFullData.shareTheme.flatMap(TelegramShareTheme.init(apiShareTheme:)) ?? .default)
                                              })
                                          
@@ -880,10 +905,10 @@ index 9e71173b22c63316d76fd0929b9a7c57a5f96bd0..9b55e41fa9be7d7ccc4b1d73f055c8f6
                                                  transaction.deleteMessagesInRange(peerId: peerId, namespace: minAvailableMessageId.namespace, minId: 1, maxId: minAvailableMessageId.id, forEachMedia: { media in
                                                      addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
 diff --git a/submodules/TelegramCore/Sources/Utils/MessageUtils.swift b/submodules/TelegramCore/Sources/Utils/MessageUtils.swift
-index 5e2bce1ee37e04d636198bb482bee08ed1f9fd40..4d7f28bc97603d8cf03ddcefbc9a3707c792a531 100644
+index 01bec102c62b823a0e6196cfe8c1b079c10d1211..840b7272fc180e0945112650810bd83ecd043e1b 100644
 --- a/submodules/TelegramCore/Sources/Utils/MessageUtils.swift
 +++ b/submodules/TelegramCore/Sources/Utils/MessageUtils.swift
-@@ -535,7 +535,10 @@ public extension Message {
+@@ -559,7 +559,10 @@ public extension Message {
          }
      }
      

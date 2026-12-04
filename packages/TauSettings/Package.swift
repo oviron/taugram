@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -9,19 +9,13 @@ let package = Package(
         .library(name: "TauSettings", targets: ["TauSettings"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
+        .package(name: "SharedCore", path: "../SharedCore"),
     ],
     targets: [
         .target(
             name: "TauSettings",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore", condition: nil),
             ],
             path: "Sources/TauSettings"),
     ]

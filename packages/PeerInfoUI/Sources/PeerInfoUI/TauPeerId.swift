@@ -6,6 +6,7 @@ import ColorPalette
 import TelegramTheme
 import TelegramCore
 import Postbox
+import LoomUI
 
 struct TauPeerIdValue {
     let id: String
@@ -80,5 +81,46 @@ final class TauRolePillView: View {
     override func layout() {
         super.layout()
         self.textView.center()
+    }
+}
+
+final class PeerInfoTauRolePill {
+    private static let height: CGFloat = TauRolePillView.height
+    private static let inset: CGFloat = 11
+
+    private var titleLayout: LoomHostTextLayout?
+    private var label = ""
+    private var loomGlass: PeerInfoLoomPillGlass?
+    private var loomFill: NSColor = .clear
+
+    func update(role: TauContributorRole, useGlass: Bool) {
+        let filled = role == .creator
+        let violet = theme.colors.isDark ? NSColor(0x8F86F0) : NSColor(0x534AB7)
+        let title = role.title
+        let fill = filled ? NSColor(0x534AB7) : violet.withAlphaComponent(0.15)
+        self.loomFill = fill
+        self.loomGlass = useGlass ? PeerInfoLoomPillGlass(radius: Self.height / 2, tint: fill, appearance: filled ? .forceDark : nil, tintAlpha: filled ? 0.85 : 0.2) : nil
+        let text = NSAttributedString.initialize(string: title, color: filled ? .white : violet, font: .medium(.text))
+        self.titleLayout = PeerInfoLoomPillText.measure(text)
+        self.label = title
+    }
+
+    var size: NSSize {
+        let width = titleLayout?.size.width ?? 0
+        return NSMakeSize(width + Self.inset * 2, Self.height)
+    }
+
+    func record() -> PeerInfoLoomPillRecord {
+        let titleSize = titleLayout?.size ?? .zero
+        let frame = NSRect(x: Self.inset, y: ((Self.height - titleSize.height) / 2).rounded(), width: titleSize.width, height: titleSize.height)
+        return PeerInfoPillLoomLibrary.record(
+            size: size,
+            texts: [PeerInfoLoomPillText(layout: titleLayout, frame: frame)],
+            images: [],
+            glass: loomGlass,
+            fill: loomFill,
+            label: label,
+            outset: 0
+        )
     }
 }

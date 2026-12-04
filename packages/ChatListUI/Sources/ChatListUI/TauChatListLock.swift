@@ -47,6 +47,6 @@ func tauChatLockMenuItems(context: any AccountContextProtocol, peerId: PeerId) -
         requireUnlocked {
             lock.setLocked(peerId, locked: false)
         }
-    }, itemImage: MenuAnimation.menu_unlock.value)
+    }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)
     return [touchIdItem, removeItem]
 }

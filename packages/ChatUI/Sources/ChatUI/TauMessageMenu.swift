@@ -6,37 +6,37 @@ import TauSettings
 func tauMenuTitles(_ item: TauMessageMenuItem) -> [String] {
     switch item {
     case .reply:
-        return [strings().messageContextReply1, strings().chatMenuReplyToOption]
+        return [L.message.contextReply1, L.chatMenu.replyToOption]
     case .quote:
-        return [strings().chatMessageContextQuote]
+        return [L.chat.messageContextQuote]
     case .copy:
-        return [strings().chatContextCopyText, strings().chatCopySelectedText]
+        return [L.chat.contextCopyText, L.chat.copySelectedText]
     case .copyLink:
-        return [strings().messageContextCopyMessageLink1]
+        return [L.messageContext.copyMessageLink1]
     case .translate:
-        return [strings().chatContextTranslate]
+        return [L.chat.contextTranslate]
     case .summarize:
-        return [strings().chatContextSummarize]
+        return [L.chat.contextSummarize]
     case .edit:
-        return [strings().messageContextEdit]
+        return [L.message.contextEdit]
     case .pin:
-        return [strings().messageContextPin, strings().messageContextUnpin]
+        return [L.message.contextPin, L.message.contextUnpin]
     case .forward:
-        return [strings().messageContextForward]
+        return [L.message.contextForward]
     case .share:
-        return [strings().messageContextShare]
+        return [L.message.contextShare]
     case .select:
-        return [strings().messageContextSelect]
+        return [L.message.contextSelect]
     case .saveMedia:
-        return [strings().chatContextSaveMedia, strings().chatContextSaveAllPhotos, strings().chatContextSaveSelectedPhotos]
+        return [L.chat.contextSaveMedia, L.chat.contextSaveAllPhotos, L.chat.contextSaveSelectedPhotos]
     case .copyMedia:
-        return [strings().chatContextCopyMedia]
+        return [L.chat.contextCopyMedia]
     case .saveGif:
-        return [strings().messageContextSaveGif, strings().messageContextRemoveGif]
+        return [L.message.contextSaveGif, L.message.contextRemoveGif]
     case .report:
-        return [strings().messageContextReport]
+        return [L.message.contextReport]
     case .delete:
-        return [strings().messageContextDelete]
+        return [L.message.contextDelete]
     }
 }
 

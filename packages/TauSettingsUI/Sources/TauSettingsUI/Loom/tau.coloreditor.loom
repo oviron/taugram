@@ -1,0 +1,115 @@
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import taugram
+import ui
+
+state data = [
+    "ready": false,
+    "preview": "",
+    "bubbled": false,
+    "backdrop": "",
+    "bubbleRadius": 16,
+    "radiusMenu": [],
+    "oledMode": false,
+    "paletteName": "",
+    "parentName": "",
+    "editing": "",
+    "gradient": [],
+    "groups": []
+] from taugram.colorEditor()
+
+on select(id) {
+    if id == "bubbleRadius" { ui.menu("pickRadius", data.radiusMenu) }
+}
+on menu(id) {
+    if id == "bubbleRadius" { ui.menu("pickRadius", data.radiusMenu) }
+}
+on pickRadius(value) {
+    let parsed = parseInt(value)
+    if parsed != nil { taugram.colorRadius(parsed ?? data.bubbleRadius) }
+}
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Card(trailing: 0) {
+            ZStack(alignment: .topLeading) {
+                if data.bubbled { Wallpaper(phase: 0) } else { Rect().background(data.backdrop != "" ? data.backdrop : "card") }
+                Media("taugram:preview:" + data.preview).fillWidth()
+            }.frame(minHeight: 160).fillWidth()
+        }
+        SectionGap()
+        Card {
+            SelectorRow(title: "Bubble Corners", value: str(data.bubbleRadius), id: "bubbleRadius")
+        }
+        Footer(text: "Corner radius of message bubbles, in points.")
+        if data.oledMode {
+            SectionGap()
+            Header(text: "OLED mode is on and keeps the theme locked. Turn it off in Settings → Taugram to edit colors.")
+        }
+        SectionGap()
+        Card {
+            Row(id: "export") {
+                RowTitle(text: "Export Palette…", color: "accent")
+                Spacer()
+            }.onTap { taugram.colorAction("export") }
+            RowSeparator()
+            Row(id: "import") {
+                RowTitle(text: "Import Palette…", color: "accent")
+                Spacer()
+            }.onTap { taugram.colorAction("import") }
+            RowSeparator()
+            Row(id: "reset") {
+                RowTitle(text: "Reset to " + data.parentName, color: "red")
+                Spacer()
+            }.onTap { taugram.colorAction("reset") }
+        }
+        Footer(text: "Current palette: " + data.paletteName + ". Click a color to change it; the whole app updates as you pick. Telegram may still raise the contrast of text that is almost the color of its background.")
+        if count(data.gradient) > 0 {
+            SectionGap()
+            Header(text: "OUTGOING BUBBLE GRADIENT")
+            Card {
+                for item, i in data.gradient key item.key {
+                    if i > 0 { RowSeparator() }
+                    Row(id: item.key) {
+                        Rect().frame(width: 22, height: 22).background(item.color).border("grayIcon@0.4", 1).cornerRadius(6).margin(trailing: 10)
+                        RowTitle(text: item.title, color: data.editing == item.key ? "accent" : "text")
+                        Spacer()
+                        RowValue(text: item.value)
+                    }.onTap { taugram.colorEdit(item.key) }
+                }
+                if count(data.gradient) < 4 {
+                    RowSeparator()
+                    Row(id: "addPoint") {
+                        RowTitle(text: "Add Point", color: "accent")
+                        Spacer()
+                    }.onTap { taugram.colorAction("addPoint") }
+                }
+                if count(data.gradient) > 1 {
+                    RowSeparator()
+                    Row(id: "removePoint") {
+                        RowTitle(text: "Remove Last Point", color: "red")
+                        Spacer()
+                    }.onTap { taugram.colorAction("removePoint") }
+                }
+            }
+            Footer(text: "Outgoing bubbles blend from the first point to the last. One point gives a solid color.")
+        }
+        for group in data.groups key group.id {
+            SectionGap()
+            Header(text: group.title)
+            Card {
+                for item, i in group.keys key item.key {
+                    if i > 0 { RowSeparator() }
+                    Row(id: item.key) {
+                        Rect().frame(width: 22, height: 22).background(item.color).border("grayIcon@0.4", 1).cornerRadius(6).margin(trailing: 10)
+                        RowTitle(text: item.key, color: data.editing == item.key ? "accent" : "text")
+                        Spacer()
+                        RowValue(text: item.value)
+                    }.onTap { taugram.colorEdit(item.key) }
+                }
+            }
+        }
+    }
+}

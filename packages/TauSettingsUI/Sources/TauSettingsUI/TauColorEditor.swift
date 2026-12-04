@@ -6,11 +6,29 @@ import TelegramTheme
 import ThemeSettings
 import ColorPalette
 import InputDataUI
-import GeneralRows
+import LoomCore
+import LoomUI
+import LoomTelegram
 import TauSettings
 import TelegramUtils
 
 let tauCustomPaletteName = "Taugram Custom"
+
+public struct TauChatPreviewHook {
+    public let update: (TelegramPresentationTheme) -> Void
+    public let makeControl: () -> LoomNativeControl?
+    public let height: (CGFloat) -> CGFloat
+
+    public init(
+        update: @escaping (TelegramPresentationTheme) -> Void,
+        makeControl: @escaping () -> LoomNativeControl?,
+        height: @escaping (CGFloat) -> CGFloat
+    ) {
+        self.update = update
+        self.makeControl = makeControl
+        self.height = height
+    }
+}
 
 private func tauHex(_ color: NSColor) -> String {
     let color = color.usingColorSpace(.deviceRGB) ?? color
@@ -41,7 +59,7 @@ func tauPaletteText(_ palette: ColorPalette) -> String {
 }
 
 public struct TauSettingsUIHooks {
-    public var makeChatPreviewItems: (NSSize, any AccountContextProtocol, TelegramPresentationTheme) -> [TableRowItem] = { _, _, _ in [] }
+    public var makeChatPreview: (any AccountContextProtocol) -> TauChatPreviewHook? = { _ in nil }
     public var selectChats: (Window, any AccountContextProtocol, String, [Int64], @escaping ([Int64]) -> Void) -> Void = { _, _, _, _, _ in }
 
     public init() {
@@ -55,62 +73,6 @@ public struct TauSettingsUIHooks {
 }
 
 private let gradientKeyPrefix = "gradient#"
-
-private final class TauChatPreviewRowItem: GeneralRowItem {
-    let items: [TableRowItem]
-    let previewHeight: CGFloat
-
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol) {
-        let items = TauSettingsUIHooks.shared.makeChatPreviewItems(initialSize, context, theme)
-        var height: CGFloat = 16
-        for item in items {
-            _ = item.makeSize(initialSize.width - 40, oldWidth: 0)
-            height += item.height
-        }
-        self.items = items
-        self.previewHeight = height
-        super.init(initialSize, height: height, stableId: stableId, viewType: .singleItem)
-    }
-
-    override func viewClass() -> AnyClass {
-        return TauChatPreviewRowView.self
-    }
-}
-
-private final class TauChatPreviewRowView: GeneralContainableRowView {
-    private let tableView = TableView(frame: .zero, isFlipped: false)
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        tableView.getBackgroundColor = {
-            return .clear
-        }
-        addSubview(tableView)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func set(item: TableRowItem, animated: Bool) {
-        super.set(item: item, animated: animated)
-        guard let item = item as? TauChatPreviewRowItem else {
-            return
-        }
-        containerView.backgroundColor = theme.colors.chatBackground
-        tableView.removeAll()
-        _ = tableView.addItem(item: GeneralRowItem(frame.size, height: 8, stableId: arc4random(), backgroundColor: .clear))
-        for chatItem in item.items {
-            _ = tableView.addItem(item: chatItem)
-        }
-        needsLayout = true
-    }
-
-    override func layout() {
-        super.layout()
-        tableView.frame = containerView.bounds
-    }
-}
 
 private struct PaletteKey: Equatable {
     let key: String
@@ -192,6 +154,16 @@ private enum PaletteGroup: Int, CaseIterable {
     case chat
     case other
 
+    var id: String {
+        switch self {
+        case .general: return "general"
+        case .incoming: return "incoming"
+        case .outgoing: return "outgoing"
+        case .chat: return "chat"
+        case .other: return "other"
+        }
+    }
+
     //TODOLANG
     var title: String {
         switch self {
@@ -229,24 +201,7 @@ private final class ColorPanelTarget: NSObject {
     }
 }
 
-private final class Arguments {
-    let edit: (PaletteKey) -> Void
-    let addGradientPoint: () -> Void
-    let removeGradientPoint: () -> Void
-    let export: () -> Void
-    let importFile: () -> Void
-    let reset: () -> Void
-    init(edit: @escaping (PaletteKey) -> Void, addGradientPoint: @escaping () -> Void, removeGradientPoint: @escaping () -> Void, export: @escaping () -> Void, importFile: @escaping () -> Void, reset: @escaping () -> Void) {
-        self.edit = edit
-        self.addGradientPoint = addGradientPoint
-        self.removeGradientPoint = removeGradientPoint
-        self.export = export
-        self.importFile = importFile
-        self.reset = reset
-    }
-}
-
-private struct State: Equatable {
+private struct EditorState: Equatable {
     var keys: [PaletteKey]
     var gradient: [String]
     var text: String
@@ -255,173 +210,77 @@ private struct State: Equatable {
     var editing: String?
     var oledMode: Bool
     var bubbleRadius: Int
+    var bubbled: Bool
+    var backdrop: String
 }
 
-private func swatch(_ color: NSColor) -> CGImage? {
-    return generateImage(NSMakeSize(24, 24), rotatedContext: { size, ctx in
-        ctx.clear(CGRect(origin: .zero, size: size))
-        let rect = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)
-        let path = CGPath(roundedRect: rect, cornerWidth: 6, cornerHeight: 6, transform: nil)
-        ctx.addPath(path)
-        ctx.setFillColor(color.cgColor)
-        ctx.fillPath()
-        ctx.addPath(path)
-        ctx.setStrokeColor(NSColor.gray.withAlphaComponent(0.4).cgColor)
-        ctx.setLineWidth(1)
-        ctx.strokePath()
-    })
-}
-
-private func _id_key(_ key: String) -> InputDataIdentifier {
-    return InputDataIdentifier("_id_color_\(key)")
-}
-private let _id_export = InputDataIdentifier("_id_export")
-private let _id_import = InputDataIdentifier("_id_import")
-private let _id_reset = InputDataIdentifier("_id_reset")
-private let _id_preview = InputDataIdentifier("_id_preview")
-private let _id_bubble_radius = InputDataIdentifier("_id_bubble_radius")
-private let _id_gradient_add = InputDataIdentifier("_id_gradient_add")
-private let _id_gradient_remove = InputDataIdentifier("_id_gradient_remove")
-
-private func entries(_ state: State, context: any AccountContextProtocol, arguments: Arguments) -> [InputDataEntry] {
-    var entries: [InputDataEntry] = []
-    var sectionId: Int32 = 0
-    var index: Int32 = 0
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_preview, equatable: InputDataEquatable(state.text + "\(state.bubbleRadius)"), comparable: nil, item: { initialSize, stableId in
-        return TauChatPreviewRowItem(initialSize, stableId: stableId, context: context)
-    }))
-    index += 1
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    let radiusItems: [ContextMenuItem] = [0, 4, 8, 12, 16, 20, 24].map { value in
-        //TODOLANG
+private func colorEditorRecord(_ state: EditorState, previewRevision: Int) -> Value {
+    let radiusMenu: [Value] = [0, 4, 8, 12, 16, 20, 24].map { value in
         let title = value == 16 ? "\(value) (Default)" : "\(value)"
-        return ContextMenuItem(title, handler: {
-            TauSettings.shared.update { current in
-                var current = current
-                current.bubbleRadius = value
-                return current
-            }
-        }, state: value == state.bubbleRadius ? .on : nil)
+        return .record([
+            "title": .string(title),
+            "id": .string("\(value)"),
+            "icon": .string(value == state.bubbleRadius ? "menu_check_selected" : ""),
+        ])
     }
-    //TODOLANG
-    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_bubble_radius, data: .init(name: "Bubble Corners", color: theme.colors.text, type: .contextSelector("\(state.bubbleRadius)", radiusItems), viewType: .singleItem)))
-    index += 1
-    //TODOLANG
-    entries.append(.desc(sectionId: sectionId, index: index, text: .plain("Corner radius of message bubbles, in points."), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
-    index += 1
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    if state.oledMode {
-        //TODOLANG
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain("OLED mode is on and keeps the theme locked. Turn it off in Settings → Taugram to edit colors."), data: .init(color: theme.colors.redUI, viewType: .textTopItem)))
-        index += 1
-        entries.append(.sectionId(sectionId, type: .normal))
-        sectionId += 1
+    let gradient: [Value] = state.gradient.enumerated().map { i, value in
+        let colorHex = (tauColor(value) ?? .clear).loomSRGBHex
+        return .record([
+            "key": .string("\(gradientKeyPrefix)\(i)"),
+            "title": .string("Point \(i + 1)"),
+            "value": .string(value),
+            "color": .string(colorHex),
+        ])
     }
-
-    //TODOLANG
-    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_export, data: .init(name: "Export Palette…", color: theme.colors.accent, type: .none, viewType: .firstItem, action: arguments.export)))
-    index += 1
-    //TODOLANG
-    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_import, data: .init(name: "Import Palette…", color: theme.colors.accent, type: .none, viewType: .innerItem, action: arguments.importFile)))
-    index += 1
-    //TODOLANG
-    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_reset, data: .init(name: "Reset to \(state.parentName)", color: theme.colors.redUI, type: .none, viewType: .lastItem, action: arguments.reset)))
-    index += 1
-    //TODOLANG
-    entries.append(.desc(sectionId: sectionId, index: index, text: .plain("Current palette: \(state.paletteName). Click a color to change it; the whole app updates as you pick. Telegram may still raise the contrast of text that is almost the color of its background."), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
-    index += 1
-
-    if !state.gradient.isEmpty {
-        entries.append(.sectionId(sectionId, type: .normal))
-        sectionId += 1
-
-        //TODOLANG
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain("OUTGOING BUBBLE GRADIENT"), data: .init(color: theme.colors.listGrayText, viewType: .textTopItem)))
-        index += 1
-
-        for (i, value) in state.gradient.enumerated() {
-            let key = PaletteKey(key: "\(gradientKeyPrefix)\(i)", value: value)
-            let isEditing = state.editing == key.key
-            //TODOLANG
-            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_key(key.key), data: .init(name: "Point \(i + 1)", color: isEditing ? theme.colors.accent : theme.colors.text, icon: swatch(tauColor(value) ?? .clear), type: .context(value), viewType: i == 0 ? .firstItem : .innerItem, action: {
-                arguments.edit(key)
-            })))
-            index += 1
-        }
-        if state.gradient.count < 4 {
-            //TODOLANG
-            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_gradient_add, data: .init(name: "Add Point", color: theme.colors.accent, type: .none, viewType: state.gradient.count > 1 ? .innerItem : .lastItem, action: arguments.addGradientPoint)))
-            index += 1
-        }
-        if state.gradient.count > 1 {
-            //TODOLANG
-            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_gradient_remove, data: .init(name: "Remove Last Point", color: theme.colors.redUI, type: .none, viewType: .lastItem, action: arguments.removeGradientPoint)))
-            index += 1
-        }
-        //TODOLANG
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain("Outgoing bubbles blend from the first point to the last. One point gives a solid color."), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
-        index += 1
-    }
-
-    for group in PaletteGroup.allCases {
+    let groups: [Value] = PaletteGroup.allCases.compactMap { group in
         let keys = state.keys.filter { PaletteGroup.of($0.key) == group }
-        if keys.isEmpty {
-            continue
+        guard !keys.isEmpty else { return nil }
+        let items: [Value] = keys.map { key in
+            let colorHex = (tauColor(key.value) ?? .clear).loomSRGBHex
+            return .record([
+                "key": .string(key.key),
+                "value": .string(key.value),
+                "color": .string(colorHex),
+            ])
         }
-        entries.append(.sectionId(sectionId, type: .normal))
-        sectionId += 1
-
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain(group.title), data: .init(color: theme.colors.listGrayText, viewType: .textTopItem)))
-        index += 1
-
-        for (i, key) in keys.enumerated() {
-            let viewType: GeneralViewType
-            if keys.count == 1 {
-                viewType = .singleItem
-            } else if i == 0 {
-                viewType = .firstItem
-            } else if i == keys.count - 1 {
-                viewType = .lastItem
-            } else {
-                viewType = .innerItem
-            }
-            let color = tauColor(key.value) ?? .clear
-            let isEditing = state.editing == key.key
-            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_key(key.key), data: .init(name: key.key, color: isEditing ? theme.colors.accent : theme.colors.text, icon: swatch(color), type: .context(key.value), viewType: viewType, action: {
-                arguments.edit(key)
-            })))
-            index += 1
-        }
+        return .record([
+            "id": .string(group.id),
+            "title": .string(group.title),
+            "keys": .list(items),
+        ])
     }
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    return entries
+    return .record([
+        "ready": .bool(true),
+        "preview": .string("\(previewRevision)"),
+        "bubbled": .bool(state.bubbled),
+        "backdrop": .string(state.backdrop),
+        "bubbleRadius": .int(state.bubbleRadius),
+        "radiusMenu": .list(radiusMenu),
+        "oledMode": .bool(state.oledMode),
+        "paletteName": .string(state.paletteName),
+        "parentName": .string(state.parentName),
+        "editing": .string(state.editing ?? ""),
+        "gradient": .list(gradient),
+        "groups": .list(groups),
+    ])
 }
 
-public func TauColorEditorController(context: any AccountContextProtocol) -> InputDataController {
-    let actionsDisposable = DisposableSet()
+public func TauColorEditorController(context: any AccountContextProtocol) -> ViewController {
+    guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
+        return ViewController()
+    }
     let applyDisposable = MetaDisposable()
-    actionsDisposable.add(applyDisposable)
-
     var getController: (() -> ViewController?)? = nil
     var window: Window {
         return bestWindow(context, getController?())
     }
 
+    let preview = TauSettingsUIHooks.shared.makeChatPreview(context)
+    var previewRevision = 0
+
     let editing = ValuePromise<String?>(nil, ignoreRepeated: true)
     let editingValue = Atomic<String?>(value: nil)
+    let latestState = Atomic<EditorState?>(value: nil)
     let panelTarget = ColorPanelTarget()
 
     let apply: (ColorPalette) -> Void = { palette in
@@ -448,12 +307,53 @@ public func TauColorEditorController(context: any AccountContextProtocol) -> Inp
         }))
     }
 
-    let arguments = Arguments(edit: { key in
-        guard let color = tauColor(key.value) else {
-            return
+    let libraries = LoomLibraries([LoomTelegramLibraries.taugram])
+    libraries.implementSource("taugram.colorEditor") { _, _, push in
+        let paletteSignal = appearanceSignal |> map { _ in tauPaletteText(theme.colors) } |> distinctUntilChanged
+        let settings = TauSettings.shared.signal |> map { ($0.oledMode, $0.bubbleRadius) } |> distinctUntilChanged(isEqual: { $0 == $1 })
+        let signal = combineLatest(paletteSignal, editing.get(), settings) |> map { text, editing, settings in
+            return EditorState(
+                keys: paletteKeys(text),
+                gradient: gradientValues(text),
+                text: text,
+                paletteName: theme.colors.name,
+                parentName: theme.colors.parent.palette.name,
+                editing: editing,
+                oledMode: settings.0,
+                bubbleRadius: settings.1,
+                bubbled: theme.bubbled,
+                backdrop: theme.colors.chatBackground.loomSRGBHex
+            )
+        } |> distinctUntilChanged |> deliverOnMainQueue
+        let disposable = signal.start(next: { state in
+            _ = latestState.swap(state)
+            previewRevision &+= 1
+            preview?.update(theme)
+            push(colorEditorRecord(state, previewRevision: previewRevision))
+        })
+        return {
+            disposable.dispose()
+            applyDisposable.dispose()
+            panelTarget.onChange = nil
+            if NSColorPanel.shared.isVisible {
+                NSColorPanel.shared.setTarget(nil)
+                NSColorPanel.shared.setAction(nil)
+                NSColorPanel.shared.orderOut(nil)
+            }
         }
-        _ = editingValue.swap(key.key)
-        editing.set(key.key)
+    }
+
+    libraries.implementAction("taugram.colorEdit") { args, _ in
+        guard let key = args.first?.text, let state = latestState.with({ $0 }) else { return }
+        let value: String?
+        if key.hasPrefix(gradientKeyPrefix), let i = Int(key.dropFirst(gradientKeyPrefix.count)), state.gradient.indices.contains(i) {
+            value = state.gradient[i]
+        } else {
+            value = state.keys.first(where: { $0.key == key })?.value
+        }
+        guard let value, let color = tauColor(value) else { return }
+        _ = editingValue.swap(key)
+        editing.set(key)
         let panel = NSColorPanel.shared
         panel.showsAlpha = true
         panel.isContinuous = true
@@ -467,76 +367,82 @@ public func TauColorEditorController(context: any AccountContextProtocol) -> Inp
         panel.color = color
         panel.setTarget(panelTarget)
         panel.setAction(#selector(ColorPanelTarget.colorChanged(_:)))
-        //TODOLANG
-        panel.title = key.key
+        panel.title = key
         panel.makeKeyAndOrderFront(nil)
-    }, addGradientPoint: {
-        let current = tauPaletteText(theme.colors)
-        var values = gradientValues(current)
-        guard let last = values.last, values.count < 4 else {
-            return
+    }
+
+    libraries.implementAction("taugram.colorRadius") { args, _ in
+        guard let value = args.first?.asInt else { return }
+        TauSettings.shared.update { current in
+            var current = current
+            current.bubbleRadius = value
+            return current
         }
-        values.append(last)
-        if let palette = importPaletteText(paletteText(current, replacingGradient: values)) {
-            apply(palette)
-        }
-    }, removeGradientPoint: {
-        let current = tauPaletteText(theme.colors)
-        var values = gradientValues(current)
-        guard values.count > 1 else {
-            return
-        }
-        values.removeLast()
-        if let palette = importPaletteText(paletteText(current, replacingGradient: values)) {
-            apply(palette)
-        }
-    }, export: {
-        let text = tauPaletteText(theme.colors)
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(theme.colors.name).palette"
-        panel.allowedFileTypes = ["palette"]
-        panel.beginSheetModal(for: window, completionHandler: { response in
-            if response == .OK, let url = panel.url {
-                try? text.write(to: url, atomically: true, encoding: .utf8)
-            }
-        })
-    }, importFile: {
-        let panel = NSOpenPanel()
-        panel.allowedFileTypes = ["palette"]
-        panel.allowsMultipleSelection = false
-        panel.beginSheetModal(for: window, completionHandler: { response in
-            if response == .OK, let url = panel.url, let palette = importPalette(url.path) {
+    }
+
+    libraries.implementAction("taugram.colorAction") { args, _ in
+        guard let name = args.first?.text else { return }
+        switch name {
+        case "addPoint":
+            let current = tauPaletteText(theme.colors)
+            var values = gradientValues(current)
+            guard let last = values.last, values.count < 4 else { return }
+            values.append(last)
+            if let palette = importPaletteText(paletteText(current, replacingGradient: values)) {
                 apply(palette)
             }
-        })
-    }, reset: {
-        apply(theme.colors.parent.palette)
-    })
-
-    let paletteSignal = appearanceSignal |> map { _ in tauPaletteText(theme.colors) } |> distinctUntilChanged
-    let settings = TauSettings.shared.signal |> map { ($0.oledMode, $0.bubbleRadius) } |> distinctUntilChanged(isEqual: { $0 == $1 })
-    let signal = combineLatest(paletteSignal, editing.get(), settings) |> map { text, editing, settings in
-        return State(keys: paletteKeys(text), gradient: gradientValues(text), text: text, paletteName: theme.colors.name, parentName: theme.colors.parent.palette.name, editing: editing, oledMode: settings.0, bubbleRadius: settings.1)
-    } |> deliverOnPrepareQueue |> map { state in
-        return InputDataSignalValue(entries: entries(state, context: context, arguments: arguments))
-    }
-
-    //TODOLANG
-    let controller = InputDataController(dataSignal: signal, title: "Theme Editor", hasDone: false, identifier: "taugram-colors")
-
-    getController = { [weak controller] in
-        return controller
-    }
-
-    controller.onDeinit = {
-        actionsDisposable.dispose()
-        panelTarget.onChange = nil
-        if NSColorPanel.shared.isVisible {
-            NSColorPanel.shared.setTarget(nil)
-            NSColorPanel.shared.setAction(nil)
-            NSColorPanel.shared.orderOut(nil)
+        case "removePoint":
+            let current = tauPaletteText(theme.colors)
+            var values = gradientValues(current)
+            guard values.count > 1 else { return }
+            values.removeLast()
+            if let palette = importPaletteText(paletteText(current, replacingGradient: values)) {
+                apply(palette)
+            }
+        case "export":
+            let text = tauPaletteText(theme.colors)
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "\(theme.colors.name).palette"
+            panel.allowedFileTypes = ["palette"]
+            panel.beginSheetModal(for: window, completionHandler: { response in
+                if response == .OK, let url = panel.url {
+                    try? text.write(to: url, atomically: true, encoding: .utf8)
+                }
+            })
+        case "import":
+            let panel = NSOpenPanel()
+            panel.allowedFileTypes = ["palette"]
+            panel.allowsMultipleSelection = false
+            panel.beginSheetModal(for: window, completionHandler: { response in
+                if response == .OK, let url = panel.url, let palette = importPalette(url.path) {
+                    apply(palette)
+                }
+            })
+        case "reset":
+            apply(theme.colors.parent.palette)
+        default:
+            break
         }
     }
 
+    let media: LoomNativeControlFactory = { element, _ in
+        guard element.style.image.hasPrefix("taugram:preview:") else { return nil }
+        return preview?.makeControl()
+    }
+    let mediaMeasure: LoomNativeControlMeasure = { element, width in
+        guard element.style.image.hasPrefix("taugram:preview:"), let preview else { return nil }
+        return CGSize(width: width, height: preview.height(width))
+    }
+
+    let controller = LoomScreens.make(
+        .bundled(id: "tau.coloreditor", bundle: .module),
+        environment: environment,
+        account: context,
+        title: "Theme Editor",
+        libraries: libraries,
+        media: media,
+        mediaMeasure: mediaMeasure
+    ) ?? ViewController()
+    getController = { [weak controller] in controller }
     return controller
 }

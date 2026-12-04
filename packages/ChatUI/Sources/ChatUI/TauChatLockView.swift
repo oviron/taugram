@@ -141,6 +141,7 @@ final class TauChatLockView: View {
         }
         verifying = true
         unlockButton.isEnabled = false
+        let startGeneration = TauChatLock.shared.lockGeneration
         Queue.concurrentDefaultQueue().async {
             let result = TauChatLock.shared.verify(code)
             Queue.mainQueue().async { [weak self] in
@@ -151,7 +152,7 @@ final class TauChatLockView: View {
                 self.unlockButton.isEnabled = true
                 switch result {
                 case .success:
-                    self.completeUnlock()
+                    self.completeUnlock(expectedGeneration: startGeneration)
                 case .invalid:
                     self.field.stringValue = ""
                     //TODOLANG
@@ -171,18 +172,22 @@ final class TauChatLockView: View {
         guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
             return
         }
+        let startGeneration = TauChatLock.shared.lockGeneration
         //TODOLANG
         context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "unlock this chat") { [weak self] success, _ in
             Queue.mainQueue().async {
                 if success {
-                    self?.completeUnlock()
+                    self?.completeUnlock(expectedGeneration: startGeneration)
                 }
             }
         }
     }
 
-    private func completeUnlock() {
-        TauChatLock.shared.markUnlocked(peerId)
+    private func completeUnlock(expectedGeneration: UInt64) {
+        guard self.window != nil, self.superview != nil,
+              TauChatLock.shared.markUnlocked(peerId, expectedGeneration: expectedGeneration) else {
+            return
+        }
         onUnlock?()
     }
 }

@@ -1,0 +1,44 @@
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import taugram
+import ui
+
+state data = ["ready": false, "models": []] from taugram.speechModels()
+state pendingDelete = ""
+
+on deletePick(choice) {
+    if choice == "delete" && pendingDelete != "" {
+        taugram.speechDelete(pendingDelete)
+        pendingDelete = ""
+    }
+}
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Header(text: "RECOGNITION MODEL")
+        Card {
+            for item, i in data.models key item.id {
+                if i > 0 { RowSeparator() }
+                Row(id: item.id, height: 52, enabled: item.enabled) {
+                    RowTitleDesc(title: item.title, desc: item.desc, descColor: "secondary")
+                    Spacer()
+                    if item.selected {
+                        RowCheck(on: true)
+                    } else if item.context != "" {
+                        RowValue(text: item.context)
+                    }
+                }.onTap {
+                    if item.enabled { taugram.speechTap(item.id) }
+                }.onMenu {
+                    if item.canDelete {
+                        pendingDelete = item.id
+                        ui.menu("deletePick", [["title": "Delete Model", "id": "delete", "destructive": true]])
+                    }
+                }
+            }
+        }
+        Footer(text: "Downloaded models run only on this Mac: voice messages never leave it. Models are fetched from Hugging Face and kept until you delete them.")
+    }
+}

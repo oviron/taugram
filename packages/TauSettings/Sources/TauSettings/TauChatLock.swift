@@ -16,11 +16,17 @@ private struct TauChatLockRecord: Codable {
     var hash: Data
 }
 
+private enum TauChatLockKeychainRead {
+    case found(Data)
+    case notFound
+    case error
+}
+
 private struct TauChatLockKeychain {
     static let service = "com.kidzyaka.taugram.chatlock"
     static let account = "passcode"
 
-    static func read() -> Data? {
+    static func read() -> TauChatLockKeychainRead {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -29,22 +35,41 @@ private struct TauChatLockKeychain {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else {
-            return nil
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound {
+            return .notFound
         }
-        return result as? Data
+        guard status == errSecSuccess, let data = result as? Data else {
+            return .error
+        }
+        return .found(data)
     }
 
     static func write(_ data: Data) -> Bool {
-        delete()
-        let query: [String: Any] = [
+        let matchQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        let attributes: [String: Any] = [
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            kSecValueData as String: data,
+        ]
+        let status = SecItemUpdate(matchQuery as CFDictionary, attributes as CFDictionary)
+        if status == errSecSuccess {
+            return true
+        }
+        if status != errSecItemNotFound {
+            return false
+        }
+        let addQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             kSecValueData as String: data,
         ]
-        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+        return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
     }
 
     static func delete() {
@@ -103,13 +128,32 @@ public final class TauChatLock {
 
     private let lock = NSLock()
     private var record: TauChatLockRecord?
+    private var keychainBlocked = false
     private var unlocked = Set<Int64>()
+    private var generation: UInt64 = 0
     private let changesPipe = ValuePipe<Void>()
     public var presentLockChat: ((PeerId) -> Void)?
 
     private init() {
-        if let data = TauChatLockKeychain.read() {
-            self.record = try? JSONDecoder().decode(TauChatLockRecord.self, from: data)
+        self.loadRecordFromKeychainLocked()
+    }
+
+    private func loadRecordFromKeychainLocked() {
+        switch TauChatLockKeychain.read() {
+        case let .found(data):
+            if let decoded = try? JSONDecoder().decode(TauChatLockRecord.self, from: data) {
+                self.record = decoded
+                self.keychainBlocked = false
+            } else {
+                self.record = nil
+                self.keychainBlocked = true
+            }
+        case .notFound:
+            self.record = nil
+            self.keychainBlocked = false
+        case .error:
+            self.record = nil
+            self.keychainBlocked = true
         }
     }
 
@@ -117,10 +161,22 @@ public final class TauChatLock {
         return self.changesPipe.signal()
     }
 
+    public var lockGeneration: UInt64 {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.generation
+    }
+
     public var hasPasscode: Bool {
         self.lock.lock()
         defer { self.lock.unlock() }
-        return self.record != nil
+        if self.record != nil {
+            return true
+        }
+        if self.keychainBlocked {
+            self.loadRecordFromKeychainLocked()
+        }
+        return self.record != nil || self.keychainBlocked
     }
 
     public func usesTouchId(_ peerId: PeerId) -> Bool {
@@ -148,7 +204,9 @@ public final class TauChatLock {
         }
         self.lock.lock()
         self.record = record
+        self.keychainBlocked = false
         self.unlocked.removeAll()
+        self.generation &+= 1
         self.lock.unlock()
         self.resetFailures()
         self.changesPipe.putNext(Void())
@@ -159,7 +217,9 @@ public final class TauChatLock {
         TauChatLockKeychain.delete()
         self.lock.lock()
         self.record = nil
+        self.keychainBlocked = false
         self.unlocked.removeAll()
+        self.generation &+= 1
         self.lock.unlock()
         TauSettings.shared.update { current in
             var current = current
@@ -181,6 +241,9 @@ public final class TauChatLock {
             return .cooldown(cooldown)
         }
         self.lock.lock()
+        if self.record == nil && self.keychainBlocked {
+            self.loadRecordFromKeychainLocked()
+        }
         let record = self.record
         self.lock.unlock()
         guard let record else {
@@ -237,19 +300,27 @@ public final class TauChatLock {
         }
         self.lock.lock()
         self.unlocked.remove(id)
+        self.generation &+= 1
         self.lock.unlock()
         self.changesPipe.putNext(Void())
     }
 
-    public func markUnlocked(_ peerId: PeerId) {
+    @discardableResult
+    public func markUnlocked(_ peerId: PeerId, expectedGeneration: UInt64? = nil) -> Bool {
         self.lock.lock()
+        if let expectedGeneration, expectedGeneration != self.generation {
+            self.lock.unlock()
+            return false
+        }
         self.unlocked.insert(peerId.toInt64())
         self.lock.unlock()
         self.changesPipe.putNext(Void())
+        return true
     }
 
     public func relock(_ peerId: PeerId) {
         self.lock.lock()
+        self.generation &+= 1
         let removed = self.unlocked.remove(peerId.toInt64()) != nil
         self.lock.unlock()
         if removed {
@@ -259,6 +330,7 @@ public final class TauChatLock {
 
     public func relockAll() {
         self.lock.lock()
+        self.generation &+= 1
         let hadUnlocked = !self.unlocked.isEmpty
         self.unlocked.removeAll()
         self.lock.unlock()

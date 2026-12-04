@@ -3,8 +3,6 @@ import TGUIKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import InputDataUI
-import GeneralRows
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -28,24 +26,13 @@ func tauDeletedFullDate(_ fullDate: String, attribute: TauDeletedMessageAttribut
     return "\(fullDate)\nDeleted: \(date)"
 }
 
-private let _id_version = { (index: Int) -> InputDataIdentifier in
-    return InputDataIdentifier("_id_version_\(index)")
-}
-
-private func editHistoryEntries(message: Message, history: TauEditHistoryMessageAttribute) -> [InputDataEntry] {
-    var entries: [InputDataEntry] = []
-    var sectionId: Int32 = 0
-    var index: Int32 = 0
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    var versions: [(title: String, text: String, entities: [MessageTextEntity])] = []
+private func editHistoryVersions(message: Message, history: TauEditHistoryMessageAttribute) -> [(title: String, text: String)] {
+    var versions: [(title: String, text: String)] = []
     for (i, version) in history.versions.enumerated() {
         let date = DateSelectorUtil.chatFullDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(version.date)))
         //TODOLANG
         let title = i == 0 ? "ORIGINAL · \(date)" : "VERSION \(i + 1) · \(date)"
-        versions.append((title.uppercased(), version.text, version.entities))
+        versions.append((title.uppercased(), version.text))
     }
     var currentDate = message.timestamp
     for attribute in message.attributes {
@@ -55,44 +42,88 @@ private func editHistoryEntries(message: Message, history: TauEditHistoryMessage
     }
     let date = DateSelectorUtil.chatFullDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(currentDate)))
     //TODOLANG
-    versions.append(("CURRENT · \(date)".uppercased(), message.text, message.textEntities?.entities ?? []))
+    versions.append(("CURRENT · \(date)".uppercased(), message.text))
+    return versions
+}
 
-    for (i, version) in versions.enumerated() {
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain(version.title), data: .init(color: theme.colors.listGrayText, viewType: .textTopItem)))
-        index += 1
+private final class TauEditHistoryModalController: ModalViewController {
+    private let versions: [(title: String, text: String)]
 
-        let text = version.text.isEmpty ? " " : version.text
-        entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_version(i), equatable: InputDataEquatable(text), comparable: nil, item: { initialSize, stableId in
-            let attributed: NSAttributedString = .initialize(string: text, color: theme.colors.text, font: .normal(.text))
-            return GeneralTextRowItem(initialSize, stableId: stableId, text: attributed, inset: NSEdgeInsets(left: 20, right: 20, top: 8, bottom: 8), isTextSelectable: true, viewType: .singleItem)
-        }))
-        index += 1
-
-        entries.append(.sectionId(sectionId, type: .normal))
-        sectionId += 1
+    init(versions: [(title: String, text: String)]) {
+        self.versions = versions
+        super.init(frame: NSMakeRect(0, 0, 380, 420))
+        self.bar = .init(height: 50)
     }
 
-    return entries
+    override var modalHeader: (left: ModalHeaderData?, center: ModalHeaderData?, right: ModalHeaderData?)? {
+        let left = ModalHeaderData(image: theme.icons.modalClose, handler: { [weak self] in
+            self?.close()
+        })
+        return (left, nil, nil)
+    }
+
+    override var dynamicSize: Bool {
+        return false
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        //TODOLANG
+        self.setCenterTitle("Edit History")
+
+        let scrollView = ScrollView(frame: self.bounds)
+        scrollView.autoresizingMask = [.width, .height]
+        scrollView.backgroundColor = theme.colors.listBackground
+
+        let contentWidth: CGFloat = 380
+        let horizontalInset: CGFloat = 16
+        let cardWidth = contentWidth - horizontalInset * 2
+        let textInset: CGFloat = 14
+        let innerWidth = cardWidth - textInset * 2
+
+        let documentView = View(frame: NSMakeRect(0, 0, contentWidth, 0))
+        documentView.backgroundColor = theme.colors.listBackground
+
+        var y: CGFloat = 16
+        for version in self.versions {
+            let headerLayout = TextViewLayout(.initialize(string: version.title, color: theme.colors.listGrayText, font: .normal(.small)), maximumNumberOfLines: 2)
+            headerLayout.measure(width: innerWidth)
+            let headerView = TextView(frame: NSMakeRect(horizontalInset + textInset, y, headerLayout.layoutSize.width, headerLayout.layoutSize.height))
+            headerView.backgroundColor = theme.colors.listBackground
+            headerView.isSelectable = false
+            headerView.update(headerLayout)
+            documentView.addSubview(headerView)
+            y += headerLayout.layoutSize.height + 6
+
+            let text = version.text.isEmpty ? " " : version.text
+            let bodyLayout = TextViewLayout(.initialize(string: text, color: theme.colors.text, font: .normal(.text)))
+            bodyLayout.measure(width: innerWidth)
+            let cardHeight = bodyLayout.layoutSize.height + 20
+            let card = View(frame: NSMakeRect(horizontalInset, y, cardWidth, cardHeight))
+            card.backgroundColor = theme.colors.background
+            card.layer?.cornerRadius = 10
+
+            let bodyView = TextView(frame: NSMakeRect(textInset, 10, bodyLayout.layoutSize.width, bodyLayout.layoutSize.height))
+            bodyView.backgroundColor = theme.colors.background
+            bodyView.isSelectable = true
+            bodyView.update(bodyLayout)
+            card.addSubview(bodyView)
+
+            documentView.addSubview(card)
+            y += cardHeight + 16
+        }
+
+        documentView.setFrameSize(NSMakeSize(contentWidth, max(y, 420)))
+        scrollView.documentView = documentView
+        self.view.addSubview(scrollView)
+        self.readyOnce()
+    }
 }
 
 func showTauEditHistory(context: any AccountContextProtocol, message: Message) {
     guard let history = message.tauEditHistoryAttribute else {
         return
     }
-    let entries = editHistoryEntries(message: message, history: history)
-    let signal: Signal<InputDataSignalValue, NoError> = .single(InputDataSignalValue(entries: entries))
-
-    //TODOLANG
-    let controller = InputDataController(dataSignal: signal, title: "Edit History", hasDone: false)
-
-    var close: (() -> Void)? = nil
-    controller.leftModalHeader = ModalHeaderData(image: theme.icons.modalClose, handler: {
-        close?()
-    })
-
-    let modalController = InputDataModalController(controller, size: NSMakeSize(380, 420))
-    close = { [weak modalController] in
-        modalController?.modal?.close()
-    }
+    let modalController = TauEditHistoryModalController(versions: editHistoryVersions(message: message, history: history))
     showModal(with: modalController, for: context.window)
 }

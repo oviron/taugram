@@ -1,0 +1,23 @@
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import taugram
+import ui
+
+state data = ["ready": false, "items": []] from taugram.messageMenu()
+
+on toggle(id) { taugram.menuToggle(id) }
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Header(text: "SHOW IN MESSAGE MENU")
+        Card {
+            for item, i in data.items key item.id {
+                if i > 0 { RowSeparator() }
+                SwitchRow(title: item.title, on: item.on, id: item.id)
+            }
+        }
+        Footer(text: "Hidden items only leave the right-click menu. Keyboard shortcuts and swipe actions still work.")
+    }
+}

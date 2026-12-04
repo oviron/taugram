@@ -1,5 +1,6 @@
 import Cocoa
 import TGUIKit
+import ChatUI
 import SettingsUI
 import TauSettingsUI
 import ThemeSettings
@@ -44,8 +45,8 @@ private final class TauGoogleTranslationService: ExperimentalInternalTranslation
 
 func installTaugramSettingsHooks(_ hooks: inout SettingsNavigationHooks) {
     var tauHooks = TauSettingsUIHooks()
-    tauHooks.makeChatPreviewItems = { size, context, theme in
-        return makeTauChatPreviewItems(size: size, context: context, theme: theme)
+    tauHooks.makeChatPreview = { context in
+        return makeTauChatPreview(context: context)
     }
     tauHooks.selectChats = { window, context, title, selected, completion in
         let selectedIds = Set(selected.map { PeerId($0) })
@@ -76,19 +77,30 @@ func presentTaugramConsentIfNeeded(window: Window) {
     }
 }
 
-private func makeTauChatPreviewItems(size: NSSize, context: any AccountContextProtocol, theme: TelegramPresentationTheme) -> [TableRowItem] {
+private func makeTauChatPreview(context: any AccountContextProtocol) -> TauChatPreviewHook? {
     guard let context = context as? AccountContext else {
-        return []
+        return nil
     }
     let chatInteraction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, isLogInteraction: false, disableSelectAbility: true)
-    let user1 = TelegramUser(id: PeerId(1), accessHash: nil, firstName: strings().appearanceSettingsChatPreviewUserName1, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-    let user2 = TelegramUser(id: PeerId(2), accessHash: nil, firstName: strings().appearanceSettingsChatPreviewUserName2, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    let preview = ChatLoomAppearancePreview(interaction: chatInteraction, layout: .editor)
+    let user1 = TelegramUser(id: PeerId(1), accessHash: nil, firstName: L.appearanceSettings.chatPreviewUserName1, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    let user2 = TelegramUser(id: PeerId(2), accessHash: nil, firstName: L.appearanceSettings.chatPreviewUserName2, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     let peers = SimpleDictionary<PeerId, Peer>([user1.id: user1, user2.id: user2])
-    let first = Message(stableId: 0, stableVersion: 0, id: MessageId(peerId: user1.id, namespace: 0, id: 1), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: 60 * 18 + 60 * 60 * 18, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user1, text: strings().appearanceSettingsChatPreview1, attributes: [], media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-    let second = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: user1.id, namespace: 0, id: 0), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: 60 * 20 + 60 * 60 * 18, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user2, text: strings().appearanceSettingsChatPreview2, attributes: [ReplyMessageAttribute(messageId: first.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)], media: [], peers: peers, associatedMessages: SimpleDictionary([first.id: first]), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-    let third = Message(stableId: 2, stableVersion: 0, id: MessageId(peerId: user1.id, namespace: 0, id: 1), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: 60 * 22 + 60 * 60 * 18, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user1, text: strings().appearanceSettingsChatPreview3, attributes: [], media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-    return [first, second, third].map { message in
-        let entry: ChatHistoryEntry = .MessageEntry(message, MessageIndex(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
-        return ChatRowItem.item(size, from: entry, interaction: chatInteraction, theme: theme)
-    }
+    let first = Message(stableId: 0, stableVersion: 0, id: MessageId(peerId: user1.id, namespace: 0, id: 1), globallyUniqueId: 0, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 60 * 18 + 60 * 60 * 18, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user1, text: L.appearanceSettings.chatPreview1, attributes: [], media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    let second = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: user1.id, namespace: 0, id: 0), globallyUniqueId: 0, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 60 * 20 + 60 * 60 * 18, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user2, text: L.appearanceSettings.chatPreview2, attributes: [ReplyMessageAttribute(messageId: first.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)], media: [], peers: peers, associatedMessages: SimpleDictionary([first.id: first]), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    let third = Message(stableId: 2, stableVersion: 0, id: MessageId(peerId: user1.id, namespace: 0, id: 1), globallyUniqueId: 0, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 60 * 22 + 60 * 60 * 18, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user1, text: L.appearanceSettings.chatPreview3, attributes: [], media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    return TauChatPreviewHook(
+        update: { presentation in
+            let entries: [ChatHistoryEntry] = [first, second, third].map { message in
+                .MessageEntry(message, MessageIndex(message), true, presentation.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
+            }
+            preview.update(entries: entries, presentation: presentation)
+        },
+        makeControl: {
+            preview.makeControl()
+        },
+        height: { width in
+            preview.height(width: width)
+        }
+    )
 }

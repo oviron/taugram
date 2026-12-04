@@ -1,14 +1,20 @@
 import Cocoa
 
 public final class GlassSegmentView: View {
+    public typealias Caption = (view: NSView, update: (NSAttributedString, PresentationTheme) -> Void)
+
     public static let height: CGFloat = 40
     private static let itemInset: CGFloat = 12
     private static let itemOverlap: CGFloat = 8
     private static let selectionInset: CGFloat = 3
 
-    private let glass = LiquidGlassView(frame: NSZeroRect, cornerRadius: GlassSegmentView.height / 2, hasShadow: true, hasBorder: true)
+    public let controlHeight: CGFloat
+    private let font: NSFont
+    private let glass: LiquidGlassView
+    private let makeCaption: () -> Caption
     private let selectionView = View()
-    private var labels: [TextView] = []
+    private var captions: [Caption] = []
+    private var labels: [NSView] { captions.map(\.view) }
     private var currentTheme: PresentationTheme = presentation
     private var selectionPosition: CGFloat?
     private lazy var lens = GlassSelectionLens(host: self, selectionView: selectionView)
@@ -18,35 +24,57 @@ public final class GlassSegmentView: View {
     public private(set) var selectedIndex: Int?
     public var didSelect: ((Int) -> Void)?
 
-    public required init(frame frameRect: NSRect) {
+    public init(frame frameRect: NSRect, height: CGFloat, font: NSFont, makeCaption: @escaping () -> Caption) {
+        self.controlHeight = height
+        self.font = font
+        self.makeCaption = makeCaption
+        self.glass = LiquidGlassView(frame: NSZeroRect, cornerRadius: height / 2, hasShadow: true, hasBorder: true)
         super.init(frame: frameRect)
         self.layer?.masksToBounds = false
+        if #available(macOS 14.0, *) {
+            self.clipsToBounds = false
+        }
         self.addSubview(self.glass)
         self.selectionView.isHidden = true
-        self.selectionView.layer?.cornerRadius = (GlassSegmentView.height - GlassSegmentView.selectionInset * 2) / 2
+        self.selectionView.layer?.cornerRadius = (height - GlassSegmentView.selectionInset * 2) / 2
         self.addSubview(self.selectionView)
     }
 
-    public required init?(coder: NSCoder) {
+    public convenience init(frame frameRect: NSRect, height: CGFloat, font: NSFont = .medium(.title)) {
+        self.init(frame: frameRect, height: height, font: font, makeCaption: {
+            let label = TextView()
+            label.userInteractionEnabled = false
+            label.isSelectable = false
+            return (label, { text, _ in
+                let layout = TextViewLayout(text)
+                layout.measure(width: .greatestFiniteMagnitude)
+                label.update(layout)
+            })
+        })
+    }
+
+    public required convenience init(frame frameRect: NSRect) {
+        self.init(frame: frameRect, height: GlassSegmentView.height)
+    }
+
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     public var contentSize: NSSize {
-        return NSMakeSize(itemFrames.last?.maxX ?? 0, GlassSegmentView.height)
+        return NSMakeSize(itemFrames.last?.maxX ?? 0, controlHeight)
     }
 
     public func set(titles: [String], selected index: Int?, animated: Bool) {
         if self.titles != titles {
             self.titles = titles
-            while labels.count > titles.count {
-                labels.removeLast().removeFromSuperview()
+            while captions.count > titles.count {
+                captions.removeLast().view.removeFromSuperview()
             }
-            while labels.count < titles.count {
-                let label = TextView()
-                label.userInteractionEnabled = false
-                label.isSelectable = false
-                (lens.contentView ?? self).addSubview(label)
-                labels.append(label)
+            while captions.count < titles.count {
+                let caption = makeCaption()
+                (lens.contentView ?? self).addSubview(caption.view)
+                captions.append(caption)
             }
             applyTheme()
         }
@@ -79,17 +107,15 @@ public final class GlassSegmentView: View {
     private func applyTheme() {
         let colors = currentTheme.colors
         selectionView.backgroundColor = colors.text.withAlphaComponent(colors.isDark ? 0.1 : 0.075)
-        for (label, title) in zip(labels, titles) {
-            let layout = TextViewLayout(.initialize(string: title, color: colors.text, font: .medium(.title)))
-            layout.measure(width: .greatestFiniteMagnitude)
-            label.update(layout)
+        for (caption, title) in zip(captions, titles) {
+            caption.update(.initialize(string: title, color: colors.text, font: font), currentTheme)
         }
     }
 
     public var itemFrames: [NSRect] {
         var x: CGFloat = 0
         return labels.map { label in
-            let frame = NSMakeRect(x, 0, label.frame.width + GlassSegmentView.itemInset * 2, GlassSegmentView.height)
+            let frame = NSMakeRect(x, 0, label.frame.width + GlassSegmentView.itemInset * 2, controlHeight)
             x = frame.maxX - GlassSegmentView.itemOverlap
             return frame
         }
@@ -103,7 +129,7 @@ public final class GlassSegmentView: View {
         let minX = frames[lower].minX + (frames[upper].minX - frames[lower].minX) * progress
         let width = frames[lower].width + (frames[upper].width - frames[lower].width) * progress
         let inset = GlassSegmentView.selectionInset
-        return NSMakeRect(minX + inset, inset, max(0, width - inset * 2), GlassSegmentView.height - inset * 2)
+        return NSMakeRect(minX + inset, inset, max(0, width - inset * 2), controlHeight - inset * 2)
     }
 
     private func position(forCenterX x: CGFloat, frames: [NSRect]) -> CGFloat {
@@ -164,6 +190,7 @@ public final class GlassSegmentView: View {
     }
 
     private func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+        let labels = self.labels
         if lens.updateMode(content: labels) {
             lifted = false
         }

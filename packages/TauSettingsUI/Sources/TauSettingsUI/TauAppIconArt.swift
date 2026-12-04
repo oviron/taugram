@@ -1,7 +1,7 @@
 import Cocoa
 
 private func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor {
-    return CGColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a)
+    return NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a).cgColor
 }
 
 private func gradient(_ colors: [CGColor], _ locations: [CGFloat]) -> CGGradient {

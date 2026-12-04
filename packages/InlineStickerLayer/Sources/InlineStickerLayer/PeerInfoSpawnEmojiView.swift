@@ -46,10 +46,18 @@ open class PeerInfoSpawnEmojiView : View {
 
     private let avatarBackgroundPatternContainer: CALayer = SimpleLayer()
 
+    public var patternLayer: CALayer {
+        return avatarBackgroundPatternContainer
+    }
+
     private var avatarPatternContentLayers:[SimpleLayer] = []
     private var patternColor: NSColor = .clear
 
     open var _alpha: CGFloat? = nil
+    public var patternCenter: CGPoint?
+
+    /// Like the iOS cover of a coloured profile: the shapes are black at up to 60% fading towards the edge, in the overlay blend mode, so they read as a darker shade of the cover.
+    open var darkensCover: Bool = false
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -63,6 +71,7 @@ open class PeerInfoSpawnEmojiView : View {
     }
 
     open func set(fileId: Int64, color: NSColor, context: any AccountContextProtocol, inlinePacksContext: InlineStickersContext, animated: Bool) {
+        let color: NSColor = self.darkensCover ? .black : color
         self.patternColor = color
         if patternTarget?.fileId != fileId || patternTarget?.textColor != color {
             let patternTarget:InlineStickerItemLayer = .init(account: context.account, inlinePacksContext: inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: clown), size: NSMakeSize(64, 64), playPolicy: .loop, textColor: color, contentDidUpdate: { [weak self] content in
@@ -89,7 +98,8 @@ open class PeerInfoSpawnEmojiView : View {
     }
 
     open func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        avatarBackgroundPatternContainer.frame = NSMakeRect(size.width / 2, size.height / 2 - 30, size.width, size.height)
+        let center = patternCenter ?? CGPoint(x: size.width / 2, y: size.height / 2 - 30)
+        avatarBackgroundPatternContainer.frame = CGRect(origin: center, size: size)
         var avatarBackgroundPatternLayerCount = 0
         let lokiRng = LokiRng(seed0: 123, seed1: 0, seed2: 0)
         for row in 0 ..< 4 {
@@ -125,7 +135,14 @@ open class PeerInfoSpawnEmojiView : View {
 
                 itemLayer.frame = itemFrame
                 itemLayer.layerTintColor = patternColor.cgColor
-                transition.updateAlpha(layer: itemLayer, alpha: _alpha ?? (1.0 - CGFloat(row) / 5.0) * (1.0 - itemScaleFraction))
+                if self.darkensCover {
+                    let ellipse = hypot(itemPosition.x / 190.0, itemPosition.y / 90.0)
+                    itemLayer.compositingFilter = "overlayBlendMode"
+                    transition.updateAlpha(layer: itemLayer, alpha: 0.6 * max(0.0, 1.0 - ellipse / sqrt(2.0)) * (1.0 - itemScaleFraction))
+                } else {
+                    itemLayer.compositingFilter = nil
+                    transition.updateAlpha(layer: itemLayer, alpha: _alpha ?? (1.0 - CGFloat(row) / 5.0) * (1.0 - itemScaleFraction))
+                }
 
                 avatarBackgroundPatternLayerCount += 1
             }
@@ -158,7 +175,7 @@ open class PeerInfoSpawnEmojiView : View {
         self.updateLayout(size: self.frame.size, transition: .immediate)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

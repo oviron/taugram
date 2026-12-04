@@ -65,6 +65,12 @@ You can change the decision later in **Settings → Taugram → Dangerous Featur
 - Taugram adds no analytics or crash reporting. The AppCenter and Firebase keys of the official app are removed.
 - Automatic updates are off until Taugram has its own update feed. To update, pull and rebuild.
 
+## Working on the code
+
+- [docs/START_HERE.md](docs/START_HERE.md) explains the architecture: the app's UI is written in Loom, a declarative UI language and engine (`packages/Loom`), and almost every feature lives in a Swift package under `packages/`.
+- [docs/HOW_TO.md](docs/HOW_TO.md) has step-by-step recipes (add a screen, a setting, a string, an XPC service; fix a crash from a report; port a feature from telegram-ios).
+- `tools/tgdocs/tgdocs` searches all of it from the terminal: `tgdocs search "<words>"`, `tgdocs module <Package>`, `tgdocs where "<UI text, screen id or type>"`. [AGENTS.md](AGENTS.md) holds the rules for coding agents and humans alike.
+
 ## How to Build
 
 Full details, requirements and troubleshooting are in [INSTALL.md](INSTALL.md).
@@ -89,7 +95,7 @@ Full details, requirements and troubleshooting are in [INSTALL.md](INSTALL.md).
 Taugram keeps its diff from upstream small, so that upstream updates merge cheaply.
 
 - Taugram's own code lives in `packages/TauSettings` and `packages/TauSettingsUI`.
-- Changes to TelegramCore and Postbox are kept as a patch, [scripts/telegram-ios-taugram.patch](scripts/telegram-ios-taugram.patch), on top of upstream's macOS patch. The `telegram-ios` submodule always points to an upstream commit.
+- Changes to TelegramCore and Postbox are kept as a patch, [scripts/telegram-ios-taugram.patch](scripts/telegram-ios-taugram.patch). The `telegram-ios` submodule always points to an upstream commit.
 - Every edit in an upstream core file is marked with `// Taugram`.
 
 Conventions for working in this repository are in [AGENTS.md](AGENTS.md).

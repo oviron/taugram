@@ -4,56 +4,47 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import InputDataUI
-import GeneralRows
+import LoomCore
+import LoomUI
+import LoomTelegram
 import TauSettings
 import AlertsUI
 
-private let _id_clear = InputDataIdentifier("_id_clear")
-
-private func logEntries(_ log: [TauMCPLogEntry], clear: @escaping () -> Void) -> [InputDataEntry] {
-    var entries: [InputDataEntry] = []
-    var sectionId: Int32 = 0
-    var index: Int32 = 0
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    //TODOLANG
-    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_clear, data: .init(name: "Clear Log", color: theme.colors.redUI, type: .none, viewType: .singleItem, action: clear)))
-    index += 1
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
+func TauMCPLogController(context: any AccountContextProtocol) -> ViewController {
+    guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
+        return ViewController()
+    }
     let formatter = DateFormatter()
     formatter.dateStyle = .short
     formatter.timeStyle = .medium
 
-    if log.isEmpty {
-        //TODOLANG
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain("No agent requests yet."), data: .init(color: theme.colors.listGrayText, viewType: .textTopItem)))
-        index += 1
+    let libraries = LoomLibraries([LoomTelegramLibraries.taugram])
+    libraries.implementSource("taugram.mcpLog") { _, _, push in
+        let disposable = (TauMCPServer.shared.log |> deliverOnMainQueue).start(next: { log in
+            let entries: [Value] = log.enumerated().map { index, entry in
+                let mark = entry.ok ? "✓" : "✕"
+                let text = "\(mark) \(formatter.string(from: entry.date)) — \(entry.method)\n\(entry.detail)"
+                return .record([
+                    "id": .string("\(index)"),
+                    "text": .string(text),
+                    "ok": .bool(entry.ok),
+                ])
+            }
+            push(.record(["ready": .bool(true), "entries": .list(entries)]))
+        })
+        return { disposable.dispose() }
     }
-    for entry in log {
-        let mark = entry.ok ? "✓" : "✕"
-        let text = "\(mark) \(formatter.string(from: entry.date)) — \(entry.method)\n\(entry.detail)"
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain(text), data: .init(color: entry.ok ? theme.colors.text : theme.colors.redUI, viewType: .textTopItem)))
-        index += 1
+    libraries.implementAction("taugram.mcpClear") { _, _ in
+        TauMCPServer.shared.clearLog()
     }
 
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-    return entries
-}
-
-func TauMCPLogController() -> InputDataController {
-    let signal = TauMCPServer.shared.log |> deliverOnPrepareQueue |> map { log in
-        return InputDataSignalValue(entries: logEntries(log, clear: {
-            TauMCPServer.shared.clearLog()
-        }))
-    }
-    //TODOLANG
-    return InputDataController(dataSignal: signal, title: "Agent Activity", hasDone: false, identifier: "taugram-mcp-log")
+    return LoomScreens.make(
+        .bundled(id: "tau.mcplog", bundle: .module),
+        environment: environment,
+        account: context,
+        title: "Agent Activity",
+        libraries: libraries
+    ) ?? ViewController()
 }
 
 func toggleTauMCP(window: Window) {

@@ -31,6 +31,7 @@ extension DocumentCanvasView {
         recomputeDocumentHasSpoilers()                   // model may have changed: refresh the fast-path gate
         scheduleSyntaxHighlightPass()                    // debounced; a burst of keystrokes fires one pass
         invalidateIntrinsicContentSize(); needsLayout = true; needsDisplay = true
+        postAccessibilityValueChanged()
         // Scroll-follow the caret only when this edit actually MOVED the selection (typing, structural
         // edits). A format-only edit on an untouched selection must not yank the viewport back to an
         // off-screen caret.
@@ -153,6 +154,10 @@ extension DocumentCanvasView {
         guard boxes.indices.contains(index) else { return }
         var newBoxes = boxes
         newBoxes.remove(at: index)
+        if newBoxes.isEmpty {
+            newBoxes = [BlockBox(paragraph: ParagraphBlock(id: BlockID.generate(), runs: []),
+                                 mapper: mapper, width: effectiveWidth)]
+        }
         boxes = newBoxes
         recomputeSpans()
         let caret = index > 0 ? boxes[index - 1].textStart + boxes[index - 1].textLength
@@ -167,6 +172,10 @@ extension DocumentCanvasView {
         guard boxes.indices.contains(index) else { return }
         var newBoxes = boxes
         newBoxes.remove(at: index)
+        if newBoxes.isEmpty {
+            newBoxes = [BlockBox(paragraph: ParagraphBlock(id: BlockID.generate(), runs: []),
+                                 mapper: mapper, width: effectiveWidth)]
+        }
         boxes = newBoxes
         recomputeSpans()
         let caret = index > 0 ? boxes[index - 1].textStart + boxes[index - 1].textLength
@@ -665,13 +674,6 @@ extension DocumentCanvasView {
             for r in box.leafRegions() where pos >= r.globalStart && pos <= r.globalStart + r.length { return true }
         }
         return false
-    }
-
-    func placeGapCursorBeforeFirstImage() {
-        guard let img = boxes.first(where: { $0 is ImageBlockBox }) else { return }
-        window?.makeFirstResponder(self)
-        anchor = img.nodeStart; head = img.nodeStart
-        needsDisplay = true; notifySelectionChanged()
     }
 
     // MARK: - Text commit entry point (was UIKeyInput.insertText)

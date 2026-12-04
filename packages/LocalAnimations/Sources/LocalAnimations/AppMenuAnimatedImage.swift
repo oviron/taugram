@@ -1,5 +1,5 @@
 import Foundation
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 import AppKit
 import TelegramCore
@@ -42,12 +42,17 @@ public struct MenuRemoteAnimation {
 
 public final class AppMenuAnimatedImage : LottiePlayerView, AppMenuItemImageDrawable {
     
-    private let sticker: LocalAnimatedSticker
+    public let sticker: LocalAnimatedSticker
     private let item: ContextMenuItem
     private let imageView = ImageView(frame: NSMakeRect(0, 0, 18, 18))
     
     
     private let disposable = MetaDisposable()
+
+    public var localSticker: LocalAnimatedSticker {
+        return sticker
+    }
+
     public init(_ sticker: LocalAnimatedSticker, _ color: NSColor?, _ item: ContextMenuItem) {
         self.sticker = sticker
         self.item = item
@@ -67,16 +72,16 @@ public final class AppMenuAnimatedImage : LottiePlayerView, AppMenuItemImageDraw
 
             let animation = LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle(self.sticker.rawValue), size: frame.size), type: .lottie, cachePurpose: .none, playPolicy: .framesCount(1), maximumFps: 60, colors: colors, metalSupport: false)
 
-            self.animation = animation
+            self.set(animation)
 
         }
         
         disposable.set(state.start(next: { [weak self] state in
-            self?.imageView.isHidden = state == .playing
-            if state == .finished {
-                let animation = self?.animation
-                self?.set(nil, animated: false)
-                self?.animation = animation
+            switch state {
+            case .playing, .finished, .stoped:
+                self?.imageView.isHidden = true
+            case .initializing, .failed:
+                break
             }
         }))
     }
@@ -85,7 +90,7 @@ public final class AppMenuAnimatedImage : LottiePlayerView, AppMenuItemImageDraw
         disposable.dispose()
     }
     
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -108,9 +113,11 @@ public final class AppMenuAnimatedImage : LottiePlayerView, AppMenuItemImageDraw
         switch controlState {
         case .Hover:
             if !TelegramUtilsHooks.shared.isLite(.menu_animations) {
-                if self.currentState != .playing {
+                if self.animation?.playPolicy == .framesCount(1) {
                     self.set(self.animation?.withUpdatedPolicy(.once), reset: false)
-                } 
+                } else if self.currentState != .playing {
+                    self.playAgain()
+                }
             }
             
         default:
@@ -141,7 +148,7 @@ public final class AppMenuAnimatedRemoteImage : LottiePlayerView, AppMenuItemIma
         let signal = sticker.context.account.postbox.mediaBox.resourceData(sticker.file.resource, attemptSynchronously: true) |> deliverOnMainQueue
         
         disposable.set(signal.start(next: { [weak self] data in
-            if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+            if data.complete, let data = data.read() {
                 self?.apply(data)
             } else {
                 if let data = self?.sticker.thumb.data {
@@ -171,7 +178,7 @@ public final class AppMenuAnimatedRemoteImage : LottiePlayerView, AppMenuItemIma
         disposable.dispose()
     }
     
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

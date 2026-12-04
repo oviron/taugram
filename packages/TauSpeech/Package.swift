@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -10,7 +10,7 @@ let package = Package(
         .library(name: "TauSpeech", targets: ["TauSpeech"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
+        .package(name: "SharedCore", path: "../SharedCore"),
     ],
     targets: [
         .target(
@@ -21,7 +21,7 @@ let package = Package(
             name: "TauSpeech",
             dependencies: [
                 "TauSpeechProtocol",
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore", condition: nil),
             ],
             path: "Sources/TauSpeech"),
     ]

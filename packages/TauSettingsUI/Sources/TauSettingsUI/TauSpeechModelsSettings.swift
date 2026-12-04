@@ -1,9 +1,12 @@
 import Cocoa
 import TGUIKit
 import SwiftSignalKit
+import TelegramContext
 import TelegramTheme
 import InputDataUI
-import GeneralRows
+import LoomCore
+import LoomUI
+import LoomTelegram
 import TauSettings
 import TauSpeech
 
@@ -12,11 +15,7 @@ private struct ModelsState: Equatable {
     var states: [TauSpeechModel: TauSpeechModelState]
 }
 
-private func _id_model(_ model: TauSpeechModel) -> InputDataIdentifier {
-    return InputDataIdentifier("_id_speech_model_\(model.rawValue)")
-}
-
-private func select(_ model: TauSpeechModel) {
+private func selectSpeechModel(_ model: TauSpeechModel) {
     TauSettings.shared.update { current in
         var current = current
         current.transcriptionModel = model.rawValue
@@ -24,86 +23,56 @@ private func select(_ model: TauSpeechModel) {
     }
 }
 
-private func modelEntries(_ state: ModelsState) -> [InputDataEntry] {
-    var entries: [InputDataEntry] = []
-    var sectionId: Int32 = 0
-    var index: Int32 = 0
+private func speechModelsRecord(_ state: ModelsState) -> Value {
     let supported = TauSpeechClient.shared.isSupported
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    //TODOLANG
-    entries.append(.desc(sectionId: sectionId, index: index, text: .plain("RECOGNITION MODEL"), data: .init(color: theme.colors.listGrayText, viewType: .textTopItem)))
-    index += 1
-
-    let models = TauSpeechModel.allCases
-    for model in models {
+    let rows: [Value] = TauSpeechModel.allCases.map { model in
         let modelState = state.states[model] ?? .unknown
         let installed = model == .system || modelState.installed
         var description = model.info
-        let type: GeneralInteractedType
         var enabled = true
+        var selected = false
+        var context = ""
         if !model.isDownloadable {
-            type = .selectable(state.selected == model)
+            selected = state.selected == model
         } else if !supported {
             enabled = false
-            //TODOLANG
             description += "\nRequires macOS 14 or later."
-            type = .none
         } else if modelState.downloading {
-            //TODOLANG
             description += "\nDownloading… click to cancel."
-            type = .context("\(Int((modelState.progress * 100).rounded()))%")
+            context = "\(Int((modelState.progress * 100).rounded()))%"
         } else if installed {
-            //TODOLANG
             description += "\nDownloaded. Right-click to delete."
-            type = .selectable(state.selected == model)
+            selected = state.selected == model
         } else {
             if let error = modelState.error {
-                //TODOLANG
                 description += "\nDownload failed: \(error)"
             }
-            //TODOLANG
-            type = .context("Download")
+            context = "Download"
         }
-        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_model(model), data: .init(name: model.title, color: theme.colors.text, type: type, viewType: bestGeneralViewType(models, for: model), enabled: enabled, description: description, action: {
-            if !model.isDownloadable || modelState.installed {
-                select(model)
-            } else if modelState.downloading {
-                TauSpeechClient.shared.cancelDownload(model)
-            } else {
-                TauSpeechClient.shared.download(model)
-            }
-        }, menuItems: {
-            guard model.isDownloadable, modelState.installed else {
-                return []
-            }
-            //TODOLANG
-            return [ContextMenuItem("Delete Model", handler: {
-                if state.selected == model {
-                    select(.system)
-                }
-                TauSpeechClient.shared.delete(model)
-            }, itemMode: .destruct)]
-        })))
-        index += 1
+        return .record([
+            "id": .string(model.rawValue),
+            "title": .string(model.title),
+            "desc": .string(description),
+            "enabled": .bool(enabled),
+            "selected": .bool(selected),
+            "context": .string(context),
+            "canDelete": .bool(model.isDownloadable && modelState.installed),
+        ])
     }
-
-    //TODOLANG
-    entries.append(.desc(sectionId: sectionId, index: index, text: .plain("Downloaded models run only on this Mac: voice messages never leave it. Models are fetched from Hugging Face and kept until you delete them."), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
-    index += 1
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-    return entries
+    return .record([
+        "ready": .bool(true),
+        "models": .list(rows),
+    ])
 }
 
-func TauSpeechModelsController() -> InputDataController {
+func TauSpeechModelsController(context: any AccountContextProtocol) -> ViewController {
+    guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
+        return ViewController()
+    }
     let downloadable = TauSpeechModel.allCases.filter { $0.isDownloadable }
-    let states: Signal<[TauSpeechModel: TauSpeechModelState], NoError>
+    let statesSignal: Signal<[TauSpeechModel: TauSpeechModelState], NoError>
     if TauSpeechClient.shared.isSupported {
-        states = combineLatest(downloadable.map { model in
+        statesSignal = combineLatest(downloadable.map { model in
             TauSpeechClient.shared.state(model) |> map { (model, $0) }
         }) |> map { values in
             var result: [TauSpeechModel: TauSpeechModelState] = [:]
@@ -113,12 +82,43 @@ func TauSpeechModelsController() -> InputDataController {
             return result
         }
     } else {
-        states = .single([:])
+        statesSignal = .single([:])
     }
-    let selected = TauSettings.shared.signal |> map { TauSpeechModel(rawValue: $0.transcriptionModel) ?? .system } |> distinctUntilChanged
-    let signal = combineLatest(selected, states) |> map { ModelsState(selected: $0, states: $1) } |> distinctUntilChanged |> deliverOnPrepareQueue |> map { state in
-        return InputDataSignalValue(entries: modelEntries(state))
+    let selectedSignal = TauSettings.shared.signal |> map { TauSpeechModel(rawValue: $0.transcriptionModel) ?? .system } |> distinctUntilChanged
+    let latestStates = Atomic<[TauSpeechModel: TauSpeechModelState]>(value: [:])
+
+    let libraries = LoomLibraries([LoomTelegramLibraries.taugram])
+    libraries.implementSource("taugram.speechModels") { _, _, push in
+        let signal = combineLatest(selectedSignal, statesSignal) |> map { ModelsState(selected: $0, states: $1) } |> distinctUntilChanged |> deliverOnMainQueue
+        let disposable = signal.start(next: { state in
+            _ = latestStates.swap(state.states)
+            push(speechModelsRecord(state))
+        })
+        return { disposable.dispose() }
     }
-    //TODOLANG
-    return InputDataController(dataSignal: signal, title: "Recognition Model", hasDone: false, identifier: "taugram-speech-models")
+    libraries.implementAction("taugram.speechTap") { args, _ in
+        guard let raw = args.first?.text, let model = TauSpeechModel(rawValue: raw) else { return }
+        let modelState = latestStates.with { $0[model] ?? .unknown }
+        if !model.isDownloadable || modelState.installed {
+            selectSpeechModel(model)
+        } else if modelState.downloading {
+            TauSpeechClient.shared.cancelDownload(model)
+        } else {
+            TauSpeechClient.shared.download(model)
+        }
+    }
+    libraries.implementAction("taugram.speechDelete") { args, _ in
+        guard let raw = args.first?.text, let model = TauSpeechModel(rawValue: raw), model.isDownloadable else { return }
+        if TauSettings.shared.current.transcriptionModel == model.rawValue {
+            selectSpeechModel(.system)
+        }
+        TauSpeechClient.shared.delete(model)
+    }
+    return LoomScreens.make(
+        .bundled(id: "tau.speechmodels", bundle: .module),
+        environment: environment,
+        account: context,
+        title: "Recognition Model",
+        libraries: libraries
+    ) ?? ViewController()
 }

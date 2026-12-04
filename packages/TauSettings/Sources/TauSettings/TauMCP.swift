@@ -222,20 +222,29 @@ private func tauParseHTTP(_ data: Data) -> TauHTTPRequest?? {
         return .some(nil)
     }
     var headers: [String: String] = [:]
+    var contentLength: Int?
     for line in lines {
         guard let colon = line.firstIndex(of: ":") else {
             continue
         }
         let name = line[line.startIndex ..< colon].trimmingCharacters(in: .whitespaces).lowercased()
         let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        if name == "content-length" {
+            guard contentLength == nil,
+                  !value.isEmpty,
+                  value.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
+                  let parsed = Int(value),
+                  parsed >= 0,
+                  parsed <= 1_048_576 else {
+                return .some(nil)
+            }
+            contentLength = parsed
+        }
         headers[name] = value
     }
-    let length = Int(headers["content-length"] ?? "0") ?? 0
-    guard length <= 1_048_576 else {
-        return .some(nil)
-    }
+    let length = contentLength ?? 0
     let bodyStart = range.upperBound
-    guard data.count - bodyStart >= length else {
+    guard bodyStart <= data.count, data.count - bodyStart >= length else {
         return nil
     }
     let body = data.subdata(in: bodyStart ..< bodyStart + length)
