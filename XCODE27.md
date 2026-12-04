@@ -21,6 +21,7 @@ Set **macOS Deployment Target** (`MACOSX_DEPLOYMENT_TARGET`) to **12.0** for eve
 - `Telegram.xcodeproj` (Telegram, TelegramShare)
 - `submodules/CodeSyntax/CodeSyntax/CodeSyntax.xcodeproj`
 - `submodules/Sparkle/Sparkle.xcodeproj`
+- `submodules/Sparkle/Configurations/ConfigCommon.xcconfig` (`Sparkle2` in `Telegram-Mac.xcworkspace`)
 - Before running `scripts/configure_frameworks.sh`, also the native library projects it builds:
   `core-xprojects/{OpenH264,openssl,libopus,libvpx,Mozjpeg,libwebp,dav1d,ffmpeg,webrtc,tde2e,wallet-engine,mtproto-engine,nova-engine}/*.xcodeproj`
 
