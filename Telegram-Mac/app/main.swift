@@ -42,8 +42,8 @@ if LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormat
 
 TauSettings.shared.installInCore()
 
-if let groupURL = ApiEnvironment.legacyContainerURL {
-    armCrashMarker(folder: groupURL.appendingPathComponent(ApiEnvironment.prefix).path)
+if let containerURL = ApiEnvironment.containerURL {
+    armCrashMarker(folder: containerURL.path)
 }
 
 LoomHostProfile.current = .telegram
