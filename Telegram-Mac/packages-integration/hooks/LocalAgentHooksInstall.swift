@@ -2501,7 +2501,7 @@ func installAIAssistantHooks() {
         }
     }
     AIAssistantChats.notify = { context, conversation, title, body in
-        guard UNUserNotifications.current != nil, ApiEnvironment.legacyContainerURL?.path != nil else { return }
+        guard UNUserNotifications.current != nil, ApiEnvironment.containerURL?.path != nil else { return }
         let isLocked = appDelegate?.sharedApplicationContextValue?.notificationManager._lockedValue.isLocked ?? true
         let notification = NSUserNotification()
         notification.title = isLocked ? appName : title
