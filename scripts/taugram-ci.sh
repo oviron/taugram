@@ -174,6 +174,12 @@ package_dmg() {
 
 local_build() {
     MODE="${1:-debug}"
+    if [ -d "$HOME/.cargo/bin" ]; then
+        export PATH="$HOME/.cargo/bin:$PATH"
+    fi
+    if [ "$(uname -m)" = "arm64" ] && ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+        softwareupdate --install-rosetta --agree-to-license || true
+    fi
     XCODE_INFO="$(xcodebuild -version 2>/dev/null || true)"
     if [ -z "$XCODE_INFO" ]; then
         echo "error: Xcode is not active. Install Xcode and run:" >&2
