@@ -165,7 +165,7 @@ restore_shader_resources() {
         my ($file) = @ARGV;
         local $/;
         my $head = <STDIN>;
-        my ($anchor, $resources) = $head =~ /(path:\s*"[^"]*")$ENV{SHADER_RESOURCES}/ or exit 0;
+        my ($anchor, $resources) = $head =~ /(path:\s*"[^"]*"(?:,\s*exclude:\s*\[[^\]]*\])?)$ENV{SHADER_RESOURCES}/ or exit 0;
         open my $in, "<", $file or die "$file: $!\n";
         my $text = <$in>;
         close $in;
