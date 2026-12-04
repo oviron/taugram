@@ -22,6 +22,15 @@ archs_of() {
     echo "$archs" | tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//'
 }
 
+extract_slice() {
+    local arch="$1" src="$2" dst="$3"
+    if [ "$(lipo -archs "$src")" = "$arch" ]; then
+        cp "$src" "$dst"
+    else
+        lipo -thin "$arch" "$src" -output "$dst"
+    fi
+}
+
 exports_of() {
     dyld_info -exports "$1" > "$tmp/dyld_info" || fail "dyld_info -exports failed on $1"
     awk '$1 ~ /^0x/ { print $2 }' "$tmp/dyld_info" | sed 's/+0x[0-9a-fA-F]*$//' | sort -u
@@ -61,7 +70,7 @@ for arch in $archs; do
     full="$list_dir/sharedcore-full-exports-$arch.txt"
     [ -s "$list" ] || fail "missing or empty $list"
     [ -s "$full" ] || fail "missing or empty $full"
-    lipo -thin "$arch" "$framework" -output "$tmp/framework" || fail "lipo failed on $framework"
+    extract_slice "$arch" "$framework" "$tmp/framework" || fail "lipo failed on $framework"
     exports_of "$tmp/framework" > "$tmp/exports"
     [ -s "$tmp/exports" ] || fail "SharedCore ($arch) exports nothing"
     if [ "${SHAREDCORE_UNRELINKED:-0}" != 1 ] && ! cmp -s "$tmp/exports" "$list"; then
@@ -69,12 +78,12 @@ for arch in $archs; do
         status=1
     fi
     for binary in "${binaries[@]}"; do
-        lipo -thin "$arch" "$binary" -output "$tmp/binary" || fail "lipo failed on $binary"
+        extract_slice "$arch" "$binary" "$tmp/binary" || fail "lipo failed on $binary"
         imports_of "$tmp/binary" SharedCore > "$tmp/imports"
         imports_of "$tmp/binary" "<weak-def-coalesce>" | comm -12 - "$full" >> "$tmp/imports"
         sort -u -o "$tmp/imports" "$tmp/imports"
-        if [ "$(basename "$binary")" = "Telegram" ] && [ ! -s "$tmp/imports" ]; then
-            fail "Telegram ($arch) imports nothing from SharedCore"
+        if [ "$(basename "$binary")" = "$app_exec" ] && [ ! -s "$tmp/imports" ]; then
+            fail "$app_exec ($arch) imports nothing from SharedCore"
         fi
         comm -23 "$tmp/imports" "$tmp/exports" > "$tmp/missing"
         if [ -s "$tmp/missing" ]; then

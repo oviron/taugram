@@ -186,7 +186,10 @@ try:
         slices.append(relinked)
 
     universal = os.path.join(work, "SharedCore")
-    subprocess.run(["lipo", "-create", *slices, "-output", universal], check=True)
+    if len(slices) == 1:
+        shutil.copyfile(slices[0], universal)
+    else:
+        subprocess.run(["lipo", "-create", *slices, "-output", universal], check=True)
     dsym = os.path.join(work, "SharedCore.framework.dSYM")
     subprocess.run(["dsymutil", universal, "-o", dsym], check=True)
     subprocess.run(["strip", "-x", "-S", "-T", "-D", universal], check=True)
