@@ -35,7 +35,7 @@ on:
       use_cas:
         description: Enable Xcode 26 compilation cache (CAS)
         required: false
-        default: true
+        default: false
         type: boolean
   push:
     branches:
@@ -62,7 +62,7 @@ jobs:
       BUILD_MODE: ${{ inputs.mode || 'archive' }}
       BUILD_CONFIGURATION: ${{ inputs.configuration || 'Beta' }}
       TARGET_ARCHS: ${{ inputs.archs || 'arm64' }}
-      USE_CAS: ${{ inputs.use_cas != false && 'true' || 'false' }}
+      USE_CAS: ${{ inputs.use_cas == true && 'true' || 'false' }}
 
     steps:
       - name: Configure git HTTPS rewrites for submodules
@@ -392,7 +392,7 @@ jobs:
               -clonedSourcePackagesDirPath "$TELEGRAM_SWIFTPM_CACHE_PATH" \
               COMPILER_INDEX_STORE_ENABLE=NO \
               SWIFT_OPTIMIZATION_LEVEL=-Onone \
-              SWIFT_COMPILATION_MODE=singlefile \
+              SWIFT_COMPILATION_MODE=wholemodule \
               GCC_OPTIMIZATION_LEVEL=0 \
               DEBUG_INFORMATION_FORMAT=dwarf \
               "SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) ${CHANNEL_CONDITION}" \
@@ -509,6 +509,15 @@ jobs:
         if: env.BUILD_MODE == 'archive'
         run: |
           APP=".ci-output/Taugram.app"
+
+          if [ -d "$APP/Contents/Frameworks/Sparkle.framework" ]; then
+            if [ -x "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" ]; then
+              codesign --force --sign - --timestamp=none "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate"
+            fi
+            if [ -d "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app" ]; then
+              codesign --force --sign - --timestamp=none "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app"
+            fi
+          fi
 
           find "$APP" -depth \( -name "*.framework" -o -name "*.dylib" \) | while IFS= read -r item; do
             codesign --force --sign - --timestamp=none "$item"
