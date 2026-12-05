@@ -1,0 +1,78 @@
+name: Check Taugram
+
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: Branch, tag, or SHA to check
+        required: false
+        default: master
+        type: string
+
+concurrency:
+  group: check-${{ inputs.target_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+
+jobs:
+  check:
+    name: Static and Loom checks
+    runs-on: macos-26
+    timeout-minutes: 20
+
+    steps:
+      - name: Configure git HTTPS rewrites for submodules
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_ref || github.ref }}
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Prepare submodules and Loom engine
+        run: bash scripts/taugram-ci.sh prepare-submodules
+
+      - name: Compute Loom cache key
+        id: cache-keys
+        run: |
+          XCODE_SIG="$(xcodebuild -version | tr '\n' ' ' | shasum -a 256 | cut -c1-12)"
+          LOOM_SIG="$(find packages/Loom packages/LoomTelegram -maxdepth 5 -type f \( -name '*.swift' -o -name 'Package.swift' -o -name 'prelude.loom' \) -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-12)"
+          echo "xcode=$XCODE_SIG" >> "$GITHUB_OUTPUT"
+          echo "loom=$LOOM_SIG" >> "$GITHUB_OUTPUT"
+
+      - name: Restore loom-screens build cache
+        id: loom-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: packages/LoomTelegram/.build
+          key: loom-screens-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.xcode }}-${{ steps.cache-keys.outputs.loom }}
+          restore-keys: |
+            loom-screens-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.xcode }}-
+
+      - name: Run static checks
+        run: bash scripts/taugram-ci.sh check-static
+
+      - name: Run fork local-build tests
+        run: bash scripts/taugram-ci.sh check-local-tests
+
+      - name: Preflight all Loom screens
+        run: bash scripts/taugram-ci.sh check-loom
+
+      - name: Save loom-screens build cache
+        if: steps.loom-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: packages/LoomTelegram/.build
+          key: loom-screens-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.xcode }}-${{ steps.cache-keys.outputs.loom }}
