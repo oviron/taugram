@@ -118,6 +118,69 @@ struct DatabaseDeviceKeychain {
     var random: () -> Data?
     var access: () -> AnyObject?
     var dataProtectionEntitled: (String) throws -> Bool = { _ in true }
+    var useProcessCache: Bool = false
+
+    fileprivate final class KeyCache {
+        private struct EntryKey: Hashable {
+            let service: String
+            let account: String
+        }
+        private enum Entry {
+            case available(Data)
+            case deniedUntil(TimeInterval)
+        }
+        private let lock = NSLock()
+        private var entries: [EntryKey: Entry] = [:]
+
+        func lookup(service: String, account: String) -> DatabaseDeviceKey? {
+            lock.lock()
+            defer { lock.unlock() }
+            let key = EntryKey(service: service, account: account)
+            guard let entry = entries[key] else {
+                return nil
+            }
+            switch entry {
+            case let .available(data):
+                return DatabaseDeviceKey.available(data)
+            case let .deniedUntil(deadline):
+                if Date().timeIntervalSinceReferenceDate < deadline {
+                    return DatabaseDeviceKey.unavailable()
+                }
+                entries.removeValue(forKey: key)
+                return nil
+            }
+        }
+
+        func storeAvailable(_ data: Data, service: String, account: String) {
+            lock.lock()
+            entries[EntryKey(service: service, account: account)] = .available(data)
+            lock.unlock()
+        }
+
+        func storeDenied(service: String, account: String, ttl: TimeInterval = 30.0) {
+            lock.lock()
+            entries[EntryKey(service: service, account: account)] = .deniedUntil(Date().timeIntervalSinceReferenceDate + ttl)
+            lock.unlock()
+        }
+
+        func invalidate(service: String, account: String) {
+            lock.lock()
+            entries.removeValue(forKey: EntryKey(service: service, account: account))
+            lock.unlock()
+        }
+
+        func reset() {
+            lock.lock()
+            entries.removeAll()
+            lock.unlock()
+        }
+    }
+
+    fileprivate static let cache = KeyCache()
+
+    internal static func resetCacheForTesting() {
+        cache.reset()
+    }
 
     private final class Entitlements {
         private let lock = NSLock()
@@ -154,7 +217,7 @@ struct DatabaseDeviceKeychain {
             return databaseDeviceKeyAccess(bundleURL: bundleURL)
         }, dataProtectionEntitled: { accessGroup in
             return try entitlements.entitled(accessGroup)
-        })
+        }, useProcessCache: true)
     }
 }
 
@@ -163,6 +226,7 @@ private enum DatabaseDeviceKeyLookup {
     case damaged
     case notFound
     case missingEntitlement
+    case denied
     case failed
 }
 
@@ -192,6 +256,8 @@ private func lookupDatabaseDeviceKey(_ query: [String: Any], keychain: DatabaseD
         return .notFound
     case errSecMissingEntitlement:
         return .missingEntitlement
+    case errSecAuthFailed, errSecUserCanceled, errSecInteractionNotAllowed:
+        return .denied
     default:
         return .failed
     }
@@ -199,6 +265,9 @@ private func lookupDatabaseDeviceKey(_ query: [String: Any], keychain: DatabaseD
 
 @available(macOS 10.15, *)
 func readDatabaseDeviceKey(service: String, account: String, accessGroup: String, create: Bool, keychain: DatabaseDeviceKeychain) -> DatabaseDeviceKey {
+    if keychain.useProcessCache, let cached = DatabaseDeviceKeychain.cache.lookup(service: service, account: account) {
+        return cached
+    }
     let base: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: service,
@@ -215,15 +284,29 @@ func readDatabaseDeviceKey(service: String, account: String, accessGroup: String
     }
     let dataProtection: DatabaseDeviceKeyLookup = entitled ? lookupDatabaseDeviceKey(dataProtectionQuery, keychain: keychain) : .notFound
     if case let .found(key) = dataProtection {
+        if keychain.useProcessCache {
+            DatabaseDeviceKeychain.cache.storeAvailable(key, service: service, account: account)
+        }
         return DatabaseDeviceKey.available(key)
     }
     let file = lookupDatabaseDeviceKey(fileQuery, keychain: keychain)
     if case let .found(key) = file {
+        if keychain.useProcessCache {
+            DatabaseDeviceKeychain.cache.storeAvailable(key, service: service, account: account)
+        }
         return DatabaseDeviceKey.available(key)
     }
     for lookup in [dataProtection, file] {
         if case .damaged = lookup {
             return DatabaseDeviceKey.damaged()
+        }
+    }
+    if keychain.useProcessCache {
+        for lookup in [dataProtection, file] {
+            if case .denied = lookup {
+                DatabaseDeviceKeychain.cache.storeDenied(service: service, account: account)
+                break
+            }
         }
     }
     guard case .notFound = dataProtection, case .notFound = file else {
@@ -278,6 +361,9 @@ private func deleteDatabaseDeviceKeyItems(_ query: [String: Any], delete: ([Stri
 
 @available(macOS 10.15, *)
 func deleteDatabaseDeviceKey(service: String, account: String, accessGroup: String, keychain: DatabaseDeviceKeychain, delete: ([String: Any]) -> OSStatus) -> Bool {
+    if keychain.useProcessCache {
+        DatabaseDeviceKeychain.cache.invalidate(service: service, account: account)
+    }
     let base: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: service,
