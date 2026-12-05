@@ -1,5 +1,6 @@
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+title "Tau.Settings.Title"
 
 import taugram
 import ui
@@ -15,12 +16,10 @@ state data = [
     "hideNews": false,
     "hideBlockedInGroups": false,
     "menuSummary": "",
-    "swipeTitle": "Off",
-    "swipeMenu": [],
-    "translator": "Telegram",
-    "translatorMenu": [],
+    "swipeAction": "off",
+    "googleTranslation": false,
     "localTranscription": false,
-    "speechModelTitle": "macOS",
+    "speechModel": "system",
     "fasterTransfers": false,
     "accountsLimit": 10,
     "canViewPeerId": false,
@@ -34,7 +33,9 @@ state data = [
     "mcpConfirmSending": true,
     "mcpTrustedCount": 0,
     "mcpLogCount": 0,
-    "mcpState": "",
+    "mcpStatusKind": "stopped",
+    "mcpStatusPort": 0,
+    "mcpStatusDetail": "",
     "mcpPort": 0,
     "hasValidDangerousConsent": false,
     "dangerousFeaturesEnabled": false,
@@ -50,14 +51,81 @@ state data = [
     "coreDangerousFeaturesAllowed": false
 ] from taugram.settings()
 
+func iconTitle(id) = id == "classic" ? l10n("Tau.AppIcon.Classic")
+    : id == "violet" ? l10n("Tau.AppIcon.Violet")
+    : id == "ocean" ? l10n("Tau.AppIcon.Ocean")
+    : id == "midnight" ? l10n("Tau.AppIcon.Midnight")
+    : id == "paper" ? l10n("Tau.AppIcon.Paper")
+    : id == "tauCeti" ? l10n("Tau.AppIcon.TauCeti")
+    : id == "og" ? l10n("Tau.AppIcon.OG")
+    : id == "paperPlane" ? l10n("Tau.AppIcon.PaperPlane")
+    : id == "synthwave" ? l10n("Tau.AppIcon.Synthwave")
+    : id == "pixel" ? l10n("Tau.AppIcon.Pixel")
+    : id == "liquidGlass" ? l10n("Tau.AppIcon.LiquidGlass")
+    : id == "blueprint" ? l10n("Tau.AppIcon.Blueprint")
+    : l10n("Tau.AppIcon.Terminal")
+
+func swipeActionTitle(id) = id == "forward" ? l10n("Tau.SwipeAction.Forward")
+    : id == "edit" ? l10n("Tau.SwipeAction.Edit")
+    : id == "copy" ? l10n("Tau.SwipeAction.Copy")
+    : id == "react" ? l10n("Tau.SwipeAction.React")
+    : id == "saveToSaved" ? l10n("Tau.SwipeAction.SaveToSaved")
+    : id == "pin" ? l10n("Tau.SwipeAction.Pin")
+    : id == "select" ? l10n("Tau.SwipeAction.Select")
+    : id == "delete" ? l10n("Tau.SwipeAction.Delete")
+    : l10n("Tau.Settings.SwipeOff")
+
+func swipeMenuItem(id) = [
+    "title": swipeActionTitle(id),
+    "id": id,
+    "icon": data.swipeAction == id ? "menu_check_selected" : ""
+]
+
+func swipeMenuItems() = [
+    swipeMenuItem("off"),
+    ["separator": true],
+    swipeMenuItem("forward"),
+    swipeMenuItem("edit"),
+    swipeMenuItem("copy"),
+    swipeMenuItem("react"),
+    swipeMenuItem("saveToSaved"),
+    swipeMenuItem("pin"),
+    swipeMenuItem("select"),
+    swipeMenuItem("delete")
+]
+
+func translatorTitle(google) = google ? l10n("Tau.Settings.TranslatorGoogle") : l10n("Tau.Settings.TranslatorTelegram")
+
+func translatorMenuItems() = [
+    ["title": l10n("Tau.Settings.TranslatorTelegram"), "id": "telegram", "icon": data.googleTranslation ? "" : "menu_check_selected"],
+    ["title": l10n("Tau.Settings.TranslatorGoogle"), "id": "google", "icon": data.googleTranslation ? "menu_check_selected" : ""]
+]
+
+func speechModelTitle(id) = id == "parakeetV3" ? l10n("Tau.SpeechModels.ParakeetV3.Title")
+    : id == "whisperLargeV3Turbo" ? l10n("Tau.SpeechModels.WhisperLargeV3Turbo.Title")
+    : l10n("Tau.Settings.SpeechModelSystemShort")
+
+func ghostOptionTitle(id) = id == "ghost.read" ? l10n("Tau.Ghost.Read")
+    : id == "ghost.online" ? l10n("Tau.Ghost.Online")
+    : id == "ghost.typing" ? l10n("Tau.Ghost.Typing")
+    : id == "ghost.stories" ? l10n("Tau.Ghost.Stories")
+    : id == "ghost.consume" ? l10n("Tau.Ghost.Consume")
+    : l10n("Tau.Ghost.Views")
+
+func mcpStatusText() = data.mcpStatusKind == "listening" ? l10n("Tau.MCP.Status.Listening", data.mcpStatusPort)
+    : data.mcpStatusKind == "unavailable" ? l10n("Tau.MCP.Status.Unavailable")
+    : data.mcpStatusKind == "failedPort" ? l10n("Tau.MCP.Status.FailedPort", data.mcpStatusPort)
+    : data.mcpStatusKind == "failed" ? l10n("Tau.MCP.Status.Failed", data.mcpStatusDetail)
+    : l10n("Tau.MCP.Status.Stopped")
+
 on toggle(id) { taugram.action(id) }
 on select(id) {
-    if id == "forceSwipe" { ui.menu("pickSwipe", data.swipeMenu) }
-    else if id == "translator" { ui.menu("pickTranslator", data.translatorMenu) }
+    if id == "forceSwipe" { ui.menu("pickSwipe", swipeMenuItems()) }
+    else if id == "translator" { ui.menu("pickTranslator", translatorMenuItems()) }
 }
 on menu(id) {
-    if id == "forceSwipe" { ui.menu("pickSwipe", data.swipeMenu) }
-    else if id == "translator" { ui.menu("pickTranslator", data.translatorMenu) }
+    if id == "forceSwipe" { ui.menu("pickSwipe", swipeMenuItems()) }
+    else if id == "translator" { ui.menu("pickTranslator", translatorMenuItems()) }
 }
 on pickSwipe(value) { taugram.action("forceSwipe", value) }
 on pickTranslator(value) { taugram.action("translator", value) }
@@ -65,135 +133,135 @@ on pickTranslator(value) { taugram.action("translator", value) }
 SettingsScreen {
     if data.ready {
         SectionGap()
-        Header(text: "Taugram " + data.version + " is an unofficial client based on Telegram for macOS.")
+        Header(text: l10n("Tau.Settings.Header", data.version))
         SectionGap()
-        Header(text: "APPEARANCE")
+        Header(text: l10n("Tau.Settings.Appearance"))
         Card {
-            SwitchRow(title: "OLED Mode", on: data.oledMode, id: "oled")
+            SwitchRow(title: l10n("Tau.Settings.OLEDMode"), on: data.oledMode, id: "oled")
             RowSeparator()
             Row(id: "colorEditor") {
-                RowTitle(text: "Theme Editor")
+                RowTitle(text: l10n("Tau.Settings.ThemeEditor"))
                 Spacer()
                 RowNext()
             }.onTap { taugram.action("colorEditor") }
         }
-        Footer(text: "Pure black theme without blur or translucency. Theme and color settings stay locked while it is on; turning it off brings your previous theme back. The theme editor changes any of the palette's colors and the bubble corners, and exports or imports .palette files.")
+        Footer(text: l10n("Tau.Settings.AppearanceFooter"))
         SectionGap()
-        Header(text: "APP ICON")
+        Header(text: l10n("Tau.Settings.AppIcon"))
         Card {
-            for item, i in data.icons key item.id {
+            for iconId, i in data.icons key iconId {
                 if i > 0 { RowSeparator() }
-                Row(id: "appIcon." + item.id) {
-                    Image("tauIcon:" + item.id).frame(width: 24, height: 24).margin(trailing: 10)
-                    RowTitle(text: item.title)
+                Row(id: "appIcon." + iconId) {
+                    Image("tauIcon:" + iconId).frame(width: 24, height: 24).margin(trailing: 10)
+                    RowTitle(text: iconTitle(iconId))
                     Spacer()
-                    RowCheck(on: data.selectedIcon == item.id)
-                }.onTap { taugram.action("appIcon", item.id) }
+                    RowCheck(on: data.selectedIcon == iconId)
+                }.onTap { taugram.action("appIcon", iconId) }
             }
         }
         SectionGap()
-        Header(text: "CHATS")
+        Header(text: l10n("Tau.Settings.Chats"))
         Card {
-            SwitchRow(title: "Seconds in Message Time", on: data.showMessageSeconds, id: "messageSeconds")
+            SwitchRow(title: l10n("Tau.Settings.MessageSeconds"), on: data.showMessageSeconds, id: "messageSeconds")
             RowSeparator()
-            SwitchRow(title: "Hide Stories in Chat List", on: data.hideStoriesInChatList, id: "hideStories")
+            SwitchRow(title: l10n("Tau.Settings.HideStories"), on: data.hideStoriesInChatList, id: "hideStories")
             RowSeparator()
-            SwitchRow(title: "Hide News", on: data.hideNews, id: "hideNews")
+            SwitchRow(title: l10n("Tau.Settings.HideNews"), on: data.hideNews, id: "hideNews")
             RowSeparator()
-            SwitchRow(title: "Hide Blocked Users in Groups", on: data.hideBlockedInGroups, id: "hideBlocked")
+            SwitchRow(title: l10n("Tau.Settings.HideBlocked"), on: data.hideBlockedInGroups, id: "hideBlocked")
             RowSeparator()
             Row(id: "messageMenu") {
-                RowTitle(text: "Message Menu")
+                RowTitle(text: l10n("Tau.Settings.MessageMenu"))
                 Spacer()
                 if data.menuSummary != "" { RowValue(text: data.menuSummary) }
                 RowNext(gap: data.menuSummary != "" ? 3 : 0)
             }.onTap { taugram.action("messageMenu") }
             RowSeparator()
-            SelectorRow(title: "Press While Swiping", value: data.swipeTitle, id: "forceSwipe")
+            SelectorRow(title: l10n("Tau.Settings.PressWhileSwiping"), value: swipeActionTitle(data.swipeAction), id: "forceSwipe")
             RowSeparator()
-            SelectorRow(title: "Translator", value: data.translator, id: "translator")
+            SelectorRow(title: l10n("Tau.Settings.Translator"), value: translatorTitle(data.googleTranslation), id: "translator")
             RowSeparator()
-            SwitchRow(title: "Transcribe Voice on This Mac", on: data.localTranscription, id: "localTranscription")
+            SwitchRow(title: l10n("Tau.Settings.LocalTranscription"), on: data.localTranscription, id: "localTranscription")
             if data.localTranscription {
                 RowSeparator()
                 Row(id: "speechModels") {
-                    RowTitle(text: "Recognition Model")
+                    RowTitle(text: l10n("Tau.Settings.SpeechModel"))
                     Spacer()
-                    RowValue(text: data.speechModelTitle)
+                    RowValue(text: speechModelTitle(data.speechModel))
                     RowNext(gap: 3)
                 }.onTap { taugram.action("speechModels") }
             }
         }
-        Footer(text: "Hide News removes the News tab, channel News bar, and News AI tools, and shows the Contacts tab unless AI Assistant uses that slot. Press While Swiping: swipe a message left on the trackpad and press down to run the chosen action instead of replying. With Google as the translator, messages and whole chats are translated without Premium; message text goes to Google. Voice messages are transcribed on this Mac, without Premium and without sending audio to Telegram: by macOS speech recognition or by a model you download, such as Parakeet or Whisper.")
+        Footer(text: l10n("Tau.Settings.ChatsFooter"))
         SectionGap()
-        Header(text: "NETWORK")
+        Header(text: l10n("Tau.Settings.Network"))
         Card {
-            SwitchRow(title: "Faster Downloads and Uploads", on: data.fasterTransfers, id: "fasterTransfers")
+            SwitchRow(title: l10n("Tau.Settings.FasterTransfers"), on: data.fasterTransfers, id: "fasterTransfers")
         }
-        Footer(text: "Downloads use bigger parts and more parallel requests, uploads send 12 parts at once instead of 3. On a slow connection Taugram backs off by itself. Telegram may ask the app to wait if it sends too much; turn this off if files get stuck. Up to " + str(data.accountsLimit) + " accounts can be added, without Premium.")
+        Footer(text: l10n("Tau.Settings.NetworkFooter", data.accountsLimit))
         SectionGap()
-        Header(text: "PROFILE")
+        Header(text: l10n("Tau.Settings.Profile"))
         Card {
-            SwitchRow(title: "Show ID and Data Center", on: data.canViewPeerId, id: "peerId")
+            SwitchRow(title: l10n("Tau.Settings.ShowPeerId"), on: data.canViewPeerId, id: "peerId")
         }
-        Footer(text: "Profiles show the ID in Bot API format and the data center of the profile photo. Click the ID to copy it.")
+        Footer(text: l10n("Tau.Settings.ProfileFooter"))
         SectionGap()
-        Header(text: "CHAT LOCK")
+        Header(text: l10n("Tau.Settings.ChatLock"))
         if data.chatLockHasPasscode {
             Card {
                 Row(id: "chatLockChange") {
-                    RowTitle(text: "Change Passcode")
+                    RowTitle(text: l10n("Tau.Settings.ChatLockChange"))
                     Spacer()
                     RowNext()
                 }.onTap { taugram.action("chatLockChange") }
                 RowSeparator()
                 Row(id: "chatLockRemove") {
-                    RowTitle(text: "Remove Passcode", color: "red")
+                    RowTitle(text: l10n("Tau.Settings.ChatLockRemove"), color: "red")
                     Spacer()
                 }.onTap { taugram.action("chatLockRemove") }
             }
-            Footer(text: "Locked chats: " + str(data.lockedCount) + ". Lock a chat from its menu in the chat list, with Touch ID if you want. A locked chat asks for the passcode each time it opens, and its previews and notifications stay hidden. This protects the interface only: the chat database is encrypted on disk only with the app passcode.")
+            Footer(text: l10n("Tau.Settings.ChatLockOnFooter", data.lockedCount))
         } else {
             Card {
                 Row(id: "chatLockSet") {
-                    RowTitle(text: "Set Passcode", color: "accent")
+                    RowTitle(text: l10n("Tau.Settings.ChatLockSet"), color: "accent")
                     Spacer()
                 }.onTap { taugram.action("chatLockSet") }
             }
-            Footer(text: "Hide chats behind a passcode. After you set one, choose Lock Chat in a chat's menu in the chat list.")
+            Footer(text: l10n("Tau.Settings.ChatLockOffFooter"))
         }
         SectionGap()
-        Header(text: "AGENTS (MCP)")
+        Header(text: l10n("Tau.Settings.MCP"))
         if data.mcpEnabled {
             Card {
-                SwitchRow(title: "Allow Agent Access", on: data.mcpEnabled, id: "mcpToggle", controlled: true)
+                SwitchRow(title: l10n("Tau.Settings.MCPAllowAccess"), on: data.mcpEnabled, id: "mcpToggle", controlled: true)
                 RowSeparator()
                 Row(id: "mcpCopy") {
-                    RowTitle(text: "Copy Config for Claude Code", color: "accent")
+                    RowTitle(text: l10n("Tau.Settings.MCPCopyConfig"), color: "accent")
                     Spacer()
                 }.onTap { taugram.action("mcpCopy") }
                 RowSeparator()
-                SwitchRow(title: "Only Shared Chats", on: data.mcpOnlySelectedChats, id: "mcpSharedOnly")
+                SwitchRow(title: l10n("Tau.Settings.MCPOnlySharedChats"), on: data.mcpOnlySelectedChats, id: "mcpSharedOnly")
                 if data.mcpOnlySelectedChats {
                     RowSeparator()
                     Row(id: "mcpSharedChoose") {
-                        RowTitle(text: "Shared Chats")
+                        RowTitle(text: l10n("Tau.Settings.MCPSharedChats"))
                         Spacer()
                         RowValue(text: str(data.mcpSharedCount))
                         RowNext(gap: 3)
                     }.onTap { taugram.action("mcpSharedChoose") }
                 }
                 RowSeparator()
-                SwitchRow(title: "Allow Sending Messages", on: data.mcpAllowSending, id: "mcpSending")
+                SwitchRow(title: l10n("Tau.Settings.MCPAllowSending"), on: data.mcpAllowSending, id: "mcpSending")
                 RowSeparator()
-                SwitchRow(title: "Allow Managing Chats", on: data.mcpAllowManaging, id: "mcpManaging")
+                SwitchRow(title: l10n("Tau.Settings.MCPAllowManaging"), on: data.mcpAllowManaging, id: "mcpManaging")
                 if data.mcpAllowSending || data.mcpAllowManaging {
                     RowSeparator()
-                    SwitchRow(title: "Confirm Agent Actions", on: data.mcpConfirmSending, id: "mcpConfirm")
+                    SwitchRow(title: l10n("Tau.Settings.MCPConfirmActions"), on: data.mcpConfirmSending, id: "mcpConfirm")
                     if data.mcpConfirmSending && data.mcpTrustedCount > 0 {
                         RowSeparator()
                         Row(id: "mcpTrusted") {
-                            RowTitle(text: "Forget Trusted Chats", color: "accent")
+                            RowTitle(text: l10n("Tau.Settings.MCPForgetTrusted"), color: "accent")
                             Spacer()
                             RowValue(text: str(data.mcpTrustedCount))
                         }.onTap { taugram.action("mcpTrusted") }
@@ -201,92 +269,92 @@ SettingsScreen {
                 }
                 RowSeparator()
                 Row(id: "mcpLog") {
-                    RowTitle(text: "Agent Activity")
+                    RowTitle(text: l10n("Tau.Settings.MCPActivity"))
                     Spacer()
                     RowValue(text: str(data.mcpLogCount))
                     RowNext(gap: 3)
                 }.onTap { taugram.action("mcpLog") }
                 RowSeparator()
                 Row(id: "mcpToken") {
-                    RowTitle(text: "Revoke Token", color: "red")
+                    RowTitle(text: l10n("Tau.Settings.MCPRevokeToken"), color: "red")
                     Spacer()
                 }.onTap { taugram.action("mcpToken") }
             }
-            Footer(text: "Status: " + data.mcpState + ". Agents connect to http://127.0.0.1:" + str(data.mcpPort) + "/mcp with the token from the copied config. They can read chats, search, download media, transcribe voice messages and translate; reading never marks messages as read. Locked and secret chats are always hidden; with Only Shared Chats on, agents see just the chats you pick. Sending covers messages, files, forwards, reactions and edits, at most 10 messages a minute. Managing covers deleting, marking read, pinning, muting, archiving, drafts and opening chats in Taugram. With Confirm Agent Actions on, Taugram asks before each one; a chat you trust from that window skips the question, except for deletions. Revoking the token disconnects every agent until you copy the new config.")
+            Footer(text: l10n("Tau.Settings.MCPEnabledFooter", mcpStatusText(), data.mcpPort))
         } else {
             Card {
-                SwitchRow(title: "Allow Agent Access", on: data.mcpEnabled, id: "mcpToggle", controlled: true)
+                SwitchRow(title: l10n("Tau.Settings.MCPAllowAccess"), on: data.mcpEnabled, id: "mcpToggle", controlled: true)
             }
-            Footer(text: "Let AI agents like Claude Code read your chats over MCP and, if you allow it, send messages.")
+            Footer(text: l10n("Tau.Settings.MCPDisabledFooter"))
         }
         SectionGap()
-        Header(text: "DANGEROUS FEATURES")
+        Header(text: l10n("Tau.Settings.Dangerous"))
         if data.hasValidDangerousConsent {
             Card {
-                SwitchRow(title: "Dangerous Features", on: data.dangerousFeaturesEnabled, id: "dangerousEnabled")
+                SwitchRow(title: l10n("Tau.Settings.DangerousToggle"), on: data.dangerousFeaturesEnabled, id: "dangerousEnabled")
                 RowSeparator()
                 Row(id: "dangerousReview") {
-                    RowTitle(text: "Review Decision", color: "accent")
+                    RowTitle(text: l10n("Tau.Settings.DangerousReview"), color: "accent")
                     Spacer()
                 }.onTap { taugram.action("dangerousReview") }
             }
-            Footer(text: "Turning this off stops every dangerous feature at once. Each feature still has its own switch.")
+            Footer(text: l10n("Tau.Settings.DangerousOnFooter"))
             if data.dangerousFeaturesEnabled {
                 SectionGap()
-                Header(text: "GHOST MODE")
+                Header(text: l10n("Tau.Settings.GhostHeader"))
                 Card {
-                    SwitchRow(title: "Ghost Mode", on: data.ghostAll, id: "ghostAll")
+                    SwitchRow(title: l10n("Tau.Settings.GhostAll"), on: data.ghostAll, id: "ghostAll")
                     for option in data.ghostOptions key option.id {
                         RowSeparator()
-                        SwitchRow(title: option.title, on: option.on, id: option.id)
+                        SwitchRow(title: ghostOptionTitle(option.id), on: option.on, id: option.id)
                     }
                 }
-                Footer(text: "Sending a message still shows you online for a moment; Taugram sets you offline again within 30 seconds. Reacting to or replying to a story marks it seen. Toggle Ghost Mode quickly with ⌥⌘G.")
+                Footer(text: l10n("Tau.Settings.GhostFooter"))
                 SectionGap()
-                Header(text: "MESSAGE HISTORY")
+                Header(text: l10n("Tau.Settings.HistoryHeader"))
                 Card {
-                    SwitchRow(title: "Keep Deleted Messages", on: data.keepDeletedMessages, id: "keepDeleted")
+                    SwitchRow(title: l10n("Tau.Settings.KeepDeleted"), on: data.keepDeletedMessages, id: "keepDeleted")
                     RowSeparator()
-                    SwitchRow(title: "Keep Edit History", on: data.keepEditHistory, id: "keepEdits")
+                    SwitchRow(title: l10n("Tau.Settings.KeepEdits"), on: data.keepEditHistory, id: "keepEdits")
                 }
-                Footer(text: "Messages that others delete stay in the chat with a \"deleted\" mark. Earlier versions of edited messages are kept on this Mac; right-click a message to see them. Only what this Mac receives while running is saved.")
+                Footer(text: l10n("Tau.Settings.HistoryFooter"))
                 SectionGap()
-                Header(text: "LAST SEEN")
+                Header(text: l10n("Tau.Settings.LastSeenHeader"))
                 Card {
-                    SwitchRow(title: "Track Hidden Last Seen", on: data.trackHiddenLastSeen, id: "hiddenLastSeen")
+                    SwitchRow(title: l10n("Tau.Settings.TrackHiddenLastSeen"), on: data.trackHiddenLastSeen, id: "hiddenLastSeen")
                 }
-                Footer(text: "For people who hide their last seen, shows the last time this Mac saw them active instead of \"recently\": a new message from them in any shared chat, typing, or reading your message in a private chat. Marked with ≈ because they may have been online later somewhere you can't see. Only what this Mac receives while running is counted.")
+                Footer(text: l10n("Tau.Settings.LastSeenFooter"))
                 SectionGap()
-                Header(text: "PROTECTED CONTENT")
+                Header(text: l10n("Tau.Settings.ProtectedHeader"))
                 Card {
-                    SwitchRow(title: "Allow Copying and Saving", on: data.bypassContentProtection, id: "bypassProtection")
+                    SwitchRow(title: l10n("Tau.Settings.BypassProtection"), on: data.bypassContentProtection, id: "bypassProtection")
                     RowSeparator()
-                    SwitchRow(title: "Show Self-Destructing Photos and Videos", on: data.showSelfDestructingOnMac, id: "showSelfDestructing")
+                    SwitchRow(title: l10n("Tau.Settings.ShowSelfDestructing"), on: data.showSelfDestructingOnMac, id: "showSelfDestructing")
                     RowSeparator()
-                    SwitchRow(title: "Open Self-Destructing Media Unseen", on: data.viewOnceWithoutMarking, id: "viewOnce")
+                    SwitchRow(title: l10n("Tau.Settings.ViewOnceUnseen"), on: data.viewOnceWithoutMarking, id: "viewOnce")
                     if data.viewOnceWithoutMarking {
                         RowSeparator()
-                        SwitchRow(title: "Also in Secret Chats", on: data.viewOnceInSecretChats, id: "viewOnceSecret")
+                        SwitchRow(title: l10n("Tau.Settings.ViewOnceSecret"), on: data.viewOnceInSecretChats, id: "viewOnceSecret")
                     }
                 }
-                Footer(text: "Copy text, select, save and drag media from chats that forbid it. Forwarding such messages sends a copy: files are downloaded and uploaded again, without a \"forwarded from\" header. Telegram for Mac only says \"view it on your mobile\" for self-destructing photos and videos; Taugram can show and open them here. With \"Unseen\" on, self-destructing photos, videos and voice messages open without starting their timer, so the sender is not told and they stay in the chat. Secret chats are the most private place in Telegram; keep them out unless you must.")
+                Footer(text: l10n("Tau.Settings.ProtectedFooter"))
             }
         } else {
             Card {
                 Row(id: "dangerousReview") {
-                    RowTitle(text: "Review Decision", color: "accent")
+                    RowTitle(text: l10n("Tau.Settings.DangerousReview"), color: "accent")
                     Spacer()
                 }.onTap { taugram.action("dangerousReview") }
             }
-            Footer(text: "Off. Ghost mode, saved deleted messages and the other features that break the Telegram Terms of Service stay hidden.")
+            Footer(text: l10n("Tau.Settings.DangerousOffFooter"))
         }
         SectionGap()
-        Header(text: "DEBUG")
+        Header(text: l10n("Tau.Settings.DebugHeader"))
         Card {
             Row(id: "debugCore") {
-                RowTitle(text: "Core: Dangerous Features")
+                RowTitle(text: l10n("Tau.Settings.DebugCoreDangerous"))
                 Spacer()
-                RowValue(text: data.coreDangerousFeaturesAllowed ? "allowed" : "blocked")
+                RowValue(text: data.coreDangerousFeaturesAllowed ? l10n("Tau.Settings.DebugAllowed") : l10n("Tau.Settings.DebugBlocked"))
             }
         }
     }

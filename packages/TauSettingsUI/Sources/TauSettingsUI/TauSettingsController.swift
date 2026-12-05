@@ -12,20 +12,15 @@ import LoomUI
 import LoomTelegram
 import TauSettings
 import TauSpeech
+import Localization
 
-private let ghostOptions: [(id: String, title: String, keyPath: WritableKeyPath<TauGhostSettings, Bool>)] = [
-    //TODOLANG
-    ("ghost.read", "Don't Send Read Receipts", \.hideReadReceipts),
-    //TODOLANG
-    ("ghost.online", "Don't Show Online", \.hideOnlineStatus),
-    //TODOLANG
-    ("ghost.typing", "Don't Send Typing", \.hideTyping),
-    //TODOLANG
-    ("ghost.stories", "Don't Mark Stories Seen", \.hideStoryViews),
-    //TODOLANG
-    ("ghost.consume", "Don't Mark Voice and Mentions Seen", \.hideContentConsumption),
-    //TODOLANG
-    ("ghost.views", "Don't Count Channel Views", \.hideChannelViews),
+private let ghostOptions: [(id: String, keyPath: WritableKeyPath<TauGhostSettings, Bool>)] = [
+    ("ghost.read", \.hideReadReceipts),
+    ("ghost.online", \.hideOnlineStatus),
+    ("ghost.typing", \.hideTyping),
+    ("ghost.stories", \.hideStoryViews),
+    ("ghost.consume", \.hideContentConsumption),
+    ("ghost.views", \.hideChannelViews),
 ]
 
 func tauGhostModeIsOn(_ ghost: TauGhostSettings) -> Bool {
@@ -102,58 +97,41 @@ private final class TauSettingsImages: LoomImageSource {
 private struct SettingsScreenState: Equatable {
     var values: TauSettingsValues
     var chatLockHasPasscode: Bool
-    var mcpState: String
+    var mcpStatus: TauMCPServerStatus
     var mcpLogCount: Int
     var coreDangerousFeaturesAllowed: Bool
     var canViewPeerId: Bool
 }
 
+private func mcpStatusRecordValues(_ status: TauMCPServerStatus) -> (kind: String, port: Int, detail: String) {
+    switch status {
+    case .stopped:
+        return ("stopped", 0, "")
+    case .unavailable:
+        return ("unavailable", 0, "")
+    case let .listening(port):
+        return ("listening", port, "")
+    case let .failedPort(port):
+        return ("failedPort", port, "")
+    case let .failed(reason):
+        return ("failed", 0, reason)
+    }
+}
+
 private func settingsRecord(_ state: SettingsScreenState) -> Value {
     let values = state.values
     let selectedIcon = (values.appIcon.flatMap(TauAppIcon.init(rawValue:)) ?? .classic).rawValue
-    let icons: [Value] = TauAppIcon.allCases.map { icon in
-        .record([
-            "id": .string(icon.rawValue),
-            "title": .string(icon.title),
-        ])
-    }
+    let icons: [Value] = TauAppIcon.allCases.map { .string($0.rawValue) }
     let menuSummary = values.hiddenMenuItems.isEmpty ? "" : "\(TauMessageMenuItem.allCases.count - values.hiddenMenuItems.count)/\(TauMessageMenuItem.allCases.count)"
     let swipeAction = values.forceSwipeAction.flatMap(TauSwipeAction.init(rawValue:))
-    var swipeMenu: [Value] = [
-        .record([
-            "title": .string("Off"),
-            "id": .string("off"),
-            "icon": .string(swipeAction == nil ? "menu_check_selected" : ""),
-        ]),
-        .record(["separator": .bool(true)]),
-    ]
-    for action in TauSwipeAction.allCases {
-        swipeMenu.append(.record([
-            "title": .string(action.title),
-            "id": .string(action.rawValue),
-            "icon": .string(swipeAction == action ? "menu_check_selected" : ""),
-        ]))
-    }
-    let translatorMenu: [Value] = [
-        .record([
-            "title": .string("Telegram"),
-            "id": .string("telegram"),
-            "icon": .string(values.googleTranslation ? "" : "menu_check_selected"),
-        ]),
-        .record([
-            "title": .string("Google"),
-            "id": .string("google"),
-            "icon": .string(values.googleTranslation ? "menu_check_selected" : ""),
-        ]),
-    ]
     let model = TauSpeechModel(rawValue: values.transcriptionModel) ?? .system
     let ghostList: [Value] = ghostOptions.map { option in
         .record([
             "id": .string(option.id),
-            "title": .string(option.title),
             "on": .bool(values.ghost[keyPath: option.keyPath]),
         ])
     }
+    let mcpStatus = mcpStatusRecordValues(state.mcpStatus)
     return .record([
         "ready": .bool(true),
         "version": .string(appVersion),
@@ -165,12 +143,10 @@ private func settingsRecord(_ state: SettingsScreenState) -> Value {
         "hideNews": .bool(values.hideNews),
         "hideBlockedInGroups": .bool(values.hideBlockedInGroups),
         "menuSummary": .string(menuSummary),
-        "swipeTitle": .string(swipeAction?.title ?? "Off"),
-        "swipeMenu": .list(swipeMenu),
-        "translator": .string(values.googleTranslation ? "Google" : "Telegram"),
-        "translatorMenu": .list(translatorMenu),
+        "swipeAction": .string(swipeAction?.rawValue ?? "off"),
+        "googleTranslation": .bool(values.googleTranslation),
         "localTranscription": .bool(values.localTranscription),
-        "speechModelTitle": .string(model == .system ? "macOS" : model.title),
+        "speechModel": .string(model.rawValue),
         "fasterTransfers": .bool(values.fasterTransfers),
         "accountsLimit": .int(TauSettings.accountsLimit),
         "canViewPeerId": .bool(state.canViewPeerId),
@@ -184,7 +160,9 @@ private func settingsRecord(_ state: SettingsScreenState) -> Value {
         "mcpConfirmSending": .bool(values.mcpConfirmSending),
         "mcpTrustedCount": .int(values.mcpTrustedChats.count),
         "mcpLogCount": .int(state.mcpLogCount),
-        "mcpState": .string(state.mcpState),
+        "mcpStatusKind": .string(mcpStatus.kind),
+        "mcpStatusPort": .int(mcpStatus.port),
+        "mcpStatusDetail": .string(mcpStatus.detail),
         "mcpPort": .int(values.mcpPort),
         "hasValidDangerousConsent": .bool(values.hasValidDangerousConsent),
         "dangerousFeaturesEnabled": .bool(values.dangerousFeaturesEnabled),
@@ -218,13 +196,13 @@ public func TauSettingsController(context: any AccountContextProtocol) -> ViewCo
             TauSettings.shared.signal,
             canViewPeerId.get(),
             chatLockChanges,
-            TauMCPServer.shared.state,
+            TauMCPServer.shared.status,
             TauMCPServer.shared.log |> map { $0.count }
-        ) |> map { values, canViewPeerId, _, mcpState, mcpLogCount in
+        ) |> map { values, canViewPeerId, _, mcpStatus, mcpLogCount in
             SettingsScreenState(
                 values: values,
                 chatLockHasPasscode: TauChatLock.shared.hasPasscode,
-                mcpState: mcpState,
+                mcpStatus: mcpStatus,
                 mcpLogCount: mcpLogCount,
                 coreDangerousFeaturesAllowed: TauCoreSettings.shared.dangerousFeaturesAllowed,
                 canViewPeerId: canViewPeerId
@@ -298,8 +276,7 @@ public func TauSettingsController(context: any AccountContextProtocol) -> ViewCo
             toggleTauMCP(window: window)
         case "mcpCopy":
             copyTauMCPConfig()
-            //TODOLANG
-            showModalText(for: window, text: "Config copied. Paste it into your MCP client settings.")
+            showModalText(for: window, text: L.tau.settingsMCPConfigCopied)
         case "mcpSharedOnly":
             TauSettings.shared.update { $0.withToggled(\.mcpOnlySelectedChats) }
             if TauSettings.shared.current.mcpOnlySelectedChats && TauSettings.shared.current.mcpSelectedChats.isEmpty {
@@ -323,8 +300,7 @@ public func TauSettingsController(context: any AccountContextProtocol) -> ViewCo
             getController?()?.navigationController?.push(TauMCPLogController(context: context))
         case "mcpToken":
             TauMCPServer.shared.regenerateToken()
-            //TODOLANG
-            showModalText(for: window, text: "Token revoked. Copy the config again to reconnect agents.")
+            showModalText(for: window, text: L.tau.settingsMCPTokenRevoked)
         case "dangerousEnabled":
             TauSettings.shared.update { $0.withToggled(\.dangerousFeaturesEnabled) }
         case "dangerousReview":
@@ -361,7 +337,6 @@ public func TauSettingsController(context: any AccountContextProtocol) -> ViewCo
         .bundled(id: "tau.settings", bundle: .module),
         environment: environment,
         account: context,
-        title: "Taugram",
         libraries: libraries,
         images: images
     ) ?? ViewController()

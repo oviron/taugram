@@ -267,6 +267,29 @@ private func tauHTTPResponse(status: Int, reason: String, contentType: String? =
     return data
 }
 
+public enum TauMCPServerStatus: Equatable {
+    case stopped
+    case unavailable
+    case listening(port: Int)
+    case failedPort(port: Int)
+    case failed(String)
+
+    public var legacyDescription: String {
+        switch self {
+        case .stopped:
+            return "stopped"
+        case .unavailable:
+            return "unavailable"
+        case let .listening(port):
+            return "listening on 127.0.0.1:\(port)"
+        case let .failedPort(port):
+            return "failed to listen on port \(port)"
+        case let .failed(reason):
+            return "failed: \(reason)"
+        }
+    }
+}
+
 public final class TauMCPServer {
     public static let shared = TauMCPServer()
     public static let protocolVersion = "2025-06-18"
@@ -284,6 +307,7 @@ public final class TauMCPServer {
     private var logEntries: [TauMCPLogEntry] = []
     private let logPromise = ValuePromise<[TauMCPLogEntry]>([], ignoreRepeated: true)
     private let statePromise = ValuePromise<String>("stopped", ignoreRepeated: true)
+    private let statusPromise = ValuePromise<TauMCPServerStatus>(.stopped, ignoreRepeated: true)
 
     private init() {
     }
@@ -308,6 +332,15 @@ public final class TauMCPServer {
 
     public var state: Signal<String, NoError> {
         return self.statePromise.get()
+    }
+
+    public var status: Signal<TauMCPServerStatus, NoError> {
+        return self.statusPromise.get()
+    }
+
+    private func setStatus(_ status: TauMCPServerStatus) {
+        self.statusPromise.set(status)
+        self.statePromise.set(status.legacyDescription)
     }
 
     public func setTools(_ tools: [TauMCPTool]) {
@@ -402,19 +435,19 @@ public final class TauMCPServer {
         self.keepAliveTimer = nil
         self.listenerStorage = nil
         self.port = 0
-        self.statePromise.set("stopped")
+        self.setStatus(.stopped)
     }
 
     private func startLocked(port: Int) {
         guard #available(macOS 10.14, *), let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else {
-            self.statePromise.set("unavailable")
+            self.setStatus(.unavailable)
             return
         }
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: nwPort)
         parameters.allowLocalEndpointReuse = true
         guard let listener = try? NWListener(using: parameters) else {
-            self.statePromise.set("failed to listen on port \(port)")
+            self.setStatus(.failedPort(port: port))
             return
         }
         listener.stateUpdateHandler = { [weak self] state in
@@ -423,9 +456,9 @@ public final class TauMCPServer {
             }
             switch state {
             case .ready:
-                self.statePromise.set("listening on 127.0.0.1:\(port)")
+                self.setStatus(.listening(port: port))
             case let .failed(error):
-                self.statePromise.set("failed: \(error.localizedDescription)")
+                self.setStatus(.failed(error.localizedDescription))
             default:
                 break
             }

@@ -674,8 +674,7 @@ func settingsSearchableItems<Context: AccountContextProtocol>(context: Context, 
             allItems.append(faq)
 
             if let taugram = SettingsNavigationHooks.shared.taugram { // Taugram
-                //TODOLANG
-                allItems.append(SettingsSearchableItem<Context>(id: .taugram(0), title: "Taugram", alternate: ["ghost", "dangerous features", "deleted messages", "AyuGram"], icon: .taugram, breadcrumbs: [], present: { context, _, present in
+                allItems.append(SettingsSearchableItem<Context>(id: .taugram(0), title: L.tau.settingsTitle, alternate: synonyms(L.tau.settingsSearchSynonyms), icon: .taugram, breadcrumbs: [], present: { context, _, present in
                     present(.push, taugram.makeController(context))
                 }))
             }

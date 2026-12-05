@@ -1122,6 +1122,11 @@ enum L {
         static var frequentContactsDesc: String { Localization.translate(key: "Suggest.Frequent.Contacts.Desc", hash: 0x6768532d2024af1e) }
     }
 
+    enum tau {
+        static var settingsSearchSynonyms: String { Localization.translate(key: "Tau.Settings.SearchSynonyms", hash: 0x2b9748e68f1517f1) }
+        static var settingsTitle: String { Localization.translate(key: "Tau.Settings.Title", hash: 0x925d73535b5c62fe) }
+    }
+
     enum telegram {
         static var appearanceViewController: String { Localization.translate(key: "Telegram.AppearanceViewController", hash: 0x573c298b4a22d36d) }
         static var generalSettingsViewController: String { Localization.translate(key: "Telegram.GeneralSettingsViewController", hash: 0x5b3e1c6e8b5090e7) }

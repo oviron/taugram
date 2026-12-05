@@ -5,6 +5,7 @@ import TelegramTheme
 import TauSettings
 import Postbox
 import LocalAuthentication
+import Localization
 
 private let setupWidth: CGFloat = 340
 private let setupInset: CGFloat = 24
@@ -20,8 +21,7 @@ private final class TauChatLockSetupView: View {
     let errorView = TextView()
     let field = NSSecureTextField()
     let repeatField = NSSecureTextField()
-    //TODOLANG
-    let touchIdCheckbox = NSButton(checkboxWithTitle: "Unlock this chat with Touch ID", target: nil, action: nil)
+    let touchIdCheckbox = NSButton(checkboxWithTitle: L.tau.chatLockTouchIDCheckbox, target: nil, action: nil)
     let saveButton = TextButton()
 
     required init(frame frameRect: NSRect) {
@@ -32,10 +32,8 @@ private final class TauChatLockSetupView: View {
             view.isSelectable = false
             addSubview(view)
         }
-        //TODOLANG
-        field.placeholderString = "New passcode"
-        //TODOLANG
-        repeatField.placeholderString = "Repeat passcode"
+        field.placeholderString = L.tau.chatLockNewPasscodePlaceholder
+        repeatField.placeholderString = L.tau.chatLockRepeatPasscodePlaceholder
         for field in [field, repeatField] {
             field.alignment = .center
             field.font = .normal(.title)
@@ -56,8 +54,7 @@ private final class TauChatLockSetupView: View {
         saveButton.autohighlight = false
         saveButton.autoSizeToFit = false
         saveButton.scaleOnClick = true
-        //TODOLANG
-        saveButton.set(text: "Save", for: .Normal)
+        saveButton.set(text: L.tau.chatLockSave, for: .Normal)
         addSubview(saveButton)
     }
 
@@ -124,24 +121,18 @@ final class TauChatLockSetupController: ModalViewController {
         case .setup:
             self.needsNewPasscode = true
             self.showsTouchId = false
-            //TODOLANG
-            title = "Chat Lock Passcode"
-            //TODOLANG
-            text = "One passcode opens every locked chat. Taugram can't recover a forgotten passcode."
+            title = L.tau.chatLockSetupTitle
+            text = L.tau.chatLockSetupText
         case .verify:
             self.needsNewPasscode = false
             self.showsTouchId = false
-            //TODOLANG
-            title = "Enter Chat Lock Passcode"
-            //TODOLANG
-            text = "Enter your current passcode to continue."
+            title = L.tau.chatLockVerifyTitle
+            text = L.tau.chatLockVerifyText
         case .lockChat:
             self.needsNewPasscode = !TauChatLock.shared.hasPasscode
             self.showsTouchId = tauTouchIdAvailable()
-            //TODOLANG
-            title = "Lock Chat"
-            //TODOLANG
-            text = self.needsNewPasscode ? "Set a passcode first. One passcode opens every locked chat; Taugram can't recover a forgotten one." : "The chat will ask for your chat lock passcode each time it opens."
+            title = L.tau.chatLockLockTitle
+            text = self.needsNewPasscode ? L.tau.chatLockLockNeedsPasscodeText : L.tau.chatLockLockText
         }
         self.titleLayout = TextViewLayout(.initialize(string: title, color: theme.colors.text, font: .medium(.header)))
         self.textLayout = TextViewLayout(.initialize(string: text, color: theme.colors.grayText, font: .normal(.text)))
@@ -186,13 +177,10 @@ final class TauChatLockSetupController: ModalViewController {
         genericView.touchIdCheckbox.isHidden = !showsTouchId
         switch mode {
         case .verify:
-            //TODOLANG
-            genericView.field.placeholderString = "Passcode"
-            //TODOLANG
-            genericView.saveButton.set(text: "Continue", for: .Normal)
+            genericView.field.placeholderString = L.tau.chatLockPasscodePlaceholder
+            genericView.saveButton.set(text: L.tau.chatLockContinue, for: .Normal)
         case .lockChat:
-            //TODOLANG
-            genericView.saveButton.set(text: "Lock", for: .Normal)
+            genericView.saveButton.set(text: L.tau.chatLockLock, for: .Normal)
         case .setup:
             break
         }
@@ -239,12 +227,10 @@ final class TauChatLockSetupController: ModalViewController {
                     self.completion()
                 case .invalid:
                     self.genericView.field.stringValue = ""
-                    //TODOLANG
-                    self.genericView.showError("Wrong passcode")
+                    self.genericView.showError(L.tau.chatLockWrongPasscode)
                 case let .cooldown(seconds):
                     self.genericView.field.stringValue = ""
-                    //TODOLANG
-                    self.genericView.showError("Too many attempts. Try again in \(seconds) s")
+                    self.genericView.showError(L.tau.chatLockTooManyAttempts(seconds))
                 }
             }
         }
@@ -269,14 +255,12 @@ final class TauChatLockSetupController: ModalViewController {
         }
         let code = genericView.field.stringValue
         guard code.count >= 4 else {
-            //TODOLANG
-            genericView.showError("Use at least 4 characters")
+            genericView.showError(L.tau.chatLockMinLength)
             return
         }
         guard code == genericView.repeatField.stringValue else {
             genericView.repeatField.stringValue = ""
-            //TODOLANG
-            genericView.showError("Passcodes don't match")
+            genericView.showError(L.tau.chatLockMismatch)
             return
         }
         genericView.saveButton.isEnabled = false
@@ -290,8 +274,7 @@ final class TauChatLockSetupController: ModalViewController {
                 if saved {
                     self.finish()
                 } else {
-                    //TODOLANG
-                    self.genericView.showError("Couldn't save the passcode to Keychain")
+                    self.genericView.showError(L.tau.chatLockKeychainError)
                 }
             }
         }

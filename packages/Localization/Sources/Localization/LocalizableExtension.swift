@@ -442,11 +442,20 @@ func containingAppBundleURL(of bundleURL: URL) -> URL? {
     return contents.deletingLastPathComponent()
 }
 
-private func resolveEnglishCatalogDirectory() -> URL? {
-    if let url = Bundle.main.url(forResource: "en", withExtension: "lproj"), let directory = englishCatalogDirectory(url) {
+private func resolveBundledCatalogDirectory(for languageDirectoryCode: String) -> URL? {
+    if let url = Bundle.main.url(forResource: languageDirectoryCode, withExtension: "lproj"),
+       let directory = englishCatalogDirectory(url) {
         return directory
     }
-    if let app = containingAppBundleURL(of: Bundle.main.bundleURL), let directory = englishCatalogDirectory(app.appendingPathComponent("Contents/Resources/en.lproj")) {
+    if let app = containingAppBundleURL(of: Bundle.main.bundleURL),
+       let directory = englishCatalogDirectory(app.appendingPathComponent("Contents/Resources/\(languageDirectoryCode).lproj")) {
+        return directory
+    }
+    return nil
+}
+
+private func resolveEnglishCatalogDirectory() -> URL? {
+    if let directory = resolveBundledCatalogDirectory(for: "en") {
         return directory
     }
     if let copy = _englishCatalogCopyDirectory.with({ $0 }), let directory = englishCatalogDirectory(copy.appendingPathComponent(englishCatalogCopyName)) {
@@ -455,6 +464,8 @@ private func resolveEnglishCatalogDirectory() -> URL? {
     return nil
 }
 
+private let missingBundleSentinel = "__TAU_MISSING_LOCALIZATION_KEY__"
+
 enum EnglishFallbackCatalog {
     case packed(BinaryPlistStringTable)
     case table(LocalizedStringTable)
@@ -462,14 +473,24 @@ enum EnglishFallbackCatalog {
     case main
 
     init(directory: URL?) {
-        guard let directory = directory else {
+        if let directory, let loaded = Self.load(from: directory) {
+            self = loaded
+        } else {
             self = .main
-            return
         }
+    }
+
+    init?(bundledDirectory directory: URL) {
+        guard let loaded = Self.load(from: directory) else {
+            return nil
+        }
+        self = loaded
+    }
+
+    private static func load(from directory: URL) -> EnglishFallbackCatalog? {
         if let data = try? NSData(contentsOf: directory.appendingPathComponent(englishCatalogFile), options: .mappedIfSafe) {
             if let packed = BinaryPlistStringTable(data: data) {
-                self = .packed(packed)
-                return
+                return .packed(packed)
             }
             let table: LocalizedStringTable? = autoreleasepool {
                 guard let dictionary = (try? PropertyListSerialization.propertyList(from: data as Data, options: [], format: nil)) as? NSDictionary else {
@@ -488,29 +509,92 @@ enum EnglishFallbackCatalog {
                 return valid ? LocalizedStringTable(builder) : nil
             }
             if let table = table {
-                self = .table(table)
-                return
+                return .table(table)
             }
         }
         if let bundle = Bundle(url: directory) {
-            self = .bundle(bundle)
-        } else {
-            self = .main
+            return .bundle(bundle)
+        }
+        return nil
+    }
+
+    func lookup(_ key: String, asciiHash: UInt64? = nil) -> String? {
+        switch self {
+        case let .packed(table):
+            guard let value = table[key, asciiHash], !value.isEmpty else {
+                return nil
+            }
+            return value
+        case let .table(table):
+            guard let value = table[key, asciiHash], !value.isEmpty else {
+                return nil
+            }
+            return value
+        case let .bundle(bundle):
+            let value = bundle.localizedString(forKey: key, value: missingBundleSentinel, table: nil)
+            return value == missingBundleSentinel || value.isEmpty ? nil : value
+        case .main:
+            let value = Bundle.main.localizedString(forKey: key, value: missingBundleSentinel, table: nil)
+            return value == missingBundleSentinel || value.isEmpty ? nil : value
         }
     }
 
     func resolve(_ key: String, asciiHash: UInt64? = nil) -> String {
-        switch self {
-        case let .packed(table):
-            return table[key, asciiHash] ?? key
-        case let .table(table):
-            return table[key, asciiHash] ?? key
-        case let .bundle(bundle):
-            return NSLocalizedString(key, bundle: bundle, comment: "")
-        case .main:
-            return NSLocalizedString(key, comment: "")
+        return self.lookup(key, asciiHash: asciiHash) ?? key
+    }
+}
+
+private let supportedBundledLocalizationCodes: Set<String> = ["de", "es", "it", "nl", "pt-BR", "ru", "uk"]
+private let bundledCatalogCacheLock = NSLock()
+private var bundledCatalogCache: [String: EnglishFallbackCatalog?] = [:]
+
+internal func normalizedBundledLanguageCode(_ code: String) -> String? {
+    let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else {
+        return nil
+    }
+    let normalized = trimmed.replacingOccurrences(of: "_", with: "-").lowercased()
+    if normalized == "en" || normalized.hasPrefix("en-") {
+        return nil
+    }
+    if normalized == "pt" || normalized.hasPrefix("pt-") {
+        return "pt-BR"
+    }
+    if supportedBundledLocalizationCodes.contains(normalized) {
+        return normalized
+    }
+    let prefix = String(normalized.prefix(2))
+    if normalized.count == 2 || normalized.dropFirst(2).hasPrefix("-") {
+        if supportedBundledLocalizationCodes.contains(prefix) {
+            return prefix
         }
     }
+    return nil
+}
+
+private func cachedBundledCatalog(for languageCode: String) -> EnglishFallbackCatalog? {
+    guard let bundledCode = normalizedBundledLanguageCode(languageCode) else {
+        return nil
+    }
+    bundledCatalogCacheLock.lock()
+    if let cached = bundledCatalogCache[bundledCode] {
+        bundledCatalogCacheLock.unlock()
+        return cached
+    }
+    bundledCatalogCacheLock.unlock()
+    let catalog = resolveBundledCatalogDirectory(for: bundledCode).flatMap { EnglishFallbackCatalog(bundledDirectory: $0) }
+    bundledCatalogCacheLock.lock()
+    if let existing = bundledCatalogCache[bundledCode] {
+        bundledCatalogCacheLock.unlock()
+        return existing
+    }
+    bundledCatalogCache[bundledCode] = catalog
+    bundledCatalogCacheLock.unlock()
+    return catalog
+}
+
+internal func defaultBundledLocalizationValue(key: String, languageCode: String, asciiHash: UInt64?) -> String? {
+    return cachedBundledCatalog(for: languageCode)?.lookup(key, asciiHash: asciiHash)
 }
 
 private let _englishFallback = EnglishFallbackCatalog(directory: resolveEnglishCatalogDirectory())
@@ -560,7 +644,14 @@ public func mirrorEnglishCatalog(into directory: URL) {
 /// When `returnNilIfMissing` is false, mirrors `_NSLocalizedString` and
 /// returns the raw key as a last resort (matches `NSLocalizedString` default
 /// behavior when the key is absent from the bundle).
-internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, primary: Language, secondary: Language?, returnNilIfMissing: Bool = false) -> String? {
+internal func _LocalizedStringFor(
+    _ key: String,
+    asciiHash: UInt64? = nil,
+    primary: Language,
+    secondary: Language?,
+    returnNilIfMissing: Bool = false,
+    bundledLookup: (String, String, UInt64?) -> String? = defaultBundledLocalizationValue
+) -> String? {
     #if DEBUG
     if primary.languageCode == "en", let edited = _checkoutEnglishEdits.with({ $0 })?[key, asciiHash] {
         return edited
@@ -569,7 +660,14 @@ internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, prima
     if let value = primary.table[key, asciiHash], !value.isEmpty {
         return value
     }
+    let isTauKey = key.hasPrefix("Tau.")
+    if isTauKey, let value = bundledLookup(key, primary.languageCode, asciiHash), !value.isEmpty {
+        return value
+    }
     if let value = secondary?.table[key, asciiHash], !value.isEmpty {
+        return value
+    }
+    if isTauKey, let secondaryCode = secondary?.languageCode, let value = bundledLookup(key, secondaryCode, asciiHash), !value.isEmpty {
         return value
     }
     let resolved = resolveEnglish(key, asciiHash: asciiHash)

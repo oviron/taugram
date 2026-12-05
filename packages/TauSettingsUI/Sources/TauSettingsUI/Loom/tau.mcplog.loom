@@ -1,5 +1,6 @@
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+title "Tau.MCPLog.Title"
 
 import taugram
 import ui
@@ -11,13 +12,13 @@ SettingsScreen {
         SectionGap()
         Card {
             Row(id: "clear") {
-                RowTitle(text: "Clear Log", color: "red")
+                RowTitle(text: l10n("Tau.MCPLog.Clear"), color: "red")
                 Spacer()
             }.onTap { taugram.mcpClear() }
         }
         SectionGap()
         if count(data.entries) == 0 {
-            Header(text: "No agent requests yet.")
+            Header(text: l10n("Tau.MCPLog.Empty"))
         } else {
             Card {
                 for entry, i in data.entries key entry.id {

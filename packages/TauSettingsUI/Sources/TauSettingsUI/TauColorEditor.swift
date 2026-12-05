@@ -11,6 +11,7 @@ import LoomUI
 import LoomTelegram
 import TauSettings
 import TelegramUtils
+import Localization
 
 let tauCustomPaletteName = "Taugram Custom"
 
@@ -164,17 +165,6 @@ private enum PaletteGroup: Int, CaseIterable {
         }
     }
 
-    //TODOLANG
-    var title: String {
-        switch self {
-        case .general: return "GENERAL"
-        case .incoming: return "INCOMING MESSAGES"
-        case .outgoing: return "OUTGOING MESSAGES"
-        case .chat: return "CHAT"
-        case .other: return "OTHER"
-        }
-    }
-
     static func of(_ key: String) -> PaletteGroup {
         if key.hasSuffix("_incoming") {
             return .incoming
@@ -215,19 +205,10 @@ private struct EditorState: Equatable {
 }
 
 private func colorEditorRecord(_ state: EditorState, previewRevision: Int) -> Value {
-    let radiusMenu: [Value] = [0, 4, 8, 12, 16, 20, 24].map { value in
-        let title = value == 16 ? "\(value) (Default)" : "\(value)"
-        return .record([
-            "title": .string(title),
-            "id": .string("\(value)"),
-            "icon": .string(value == state.bubbleRadius ? "menu_check_selected" : ""),
-        ])
-    }
     let gradient: [Value] = state.gradient.enumerated().map { i, value in
         let colorHex = (tauColor(value) ?? .clear).loomSRGBHex
         return .record([
             "key": .string("\(gradientKeyPrefix)\(i)"),
-            "title": .string("Point \(i + 1)"),
             "value": .string(value),
             "color": .string(colorHex),
         ])
@@ -245,7 +226,6 @@ private func colorEditorRecord(_ state: EditorState, previewRevision: Int) -> Va
         }
         return .record([
             "id": .string(group.id),
-            "title": .string(group.title),
             "keys": .list(items),
         ])
     }
@@ -255,7 +235,6 @@ private func colorEditorRecord(_ state: EditorState, previewRevision: Int) -> Va
         "bubbled": .bool(state.bubbled),
         "backdrop": .string(state.backdrop),
         "bubbleRadius": .int(state.bubbleRadius),
-        "radiusMenu": .list(radiusMenu),
         "oledMode": .bool(state.oledMode),
         "paletteName": .string(state.paletteName),
         "parentName": .string(state.parentName),
@@ -367,7 +346,11 @@ public func TauColorEditorController(context: any AccountContextProtocol) -> Vie
         panel.color = color
         panel.setTarget(panelTarget)
         panel.setAction(#selector(ColorPanelTarget.colorChanged(_:)))
-        panel.title = key
+        if key.hasPrefix(gradientKeyPrefix), let i = Int(key.dropFirst(gradientKeyPrefix.count)) {
+            panel.title = L.tau.themeEditorGradientPoint(i + 1)
+        } else {
+            panel.title = key
+        }
         panel.makeKeyAndOrderFront(nil)
     }
 
@@ -438,7 +421,6 @@ public func TauColorEditorController(context: any AccountContextProtocol) -> Vie
         .bundled(id: "tau.coloreditor", bundle: .module),
         environment: environment,
         account: context,
-        title: "Theme Editor",
         libraries: libraries,
         media: media,
         mediaMeasure: mediaMeasure

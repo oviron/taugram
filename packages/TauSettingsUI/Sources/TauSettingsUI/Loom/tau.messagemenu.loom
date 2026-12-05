@@ -1,23 +1,41 @@
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+title "Tau.MessageMenu.Title"
 
 import taugram
 import ui
 
 state data = ["ready": false, "items": []] from taugram.messageMenu()
 
+func itemTitle(id) = id == "reply" ? l10n("Tau.MessageMenu.Item.Reply")
+    : id == "quote" ? l10n("Tau.MessageMenu.Item.Quote")
+    : id == "copy" ? l10n("Tau.MessageMenu.Item.Copy")
+    : id == "copyLink" ? l10n("Tau.MessageMenu.Item.CopyLink")
+    : id == "translate" ? l10n("Tau.MessageMenu.Item.Translate")
+    : id == "summarize" ? l10n("Tau.MessageMenu.Item.Summarize")
+    : id == "edit" ? l10n("Tau.MessageMenu.Item.Edit")
+    : id == "pin" ? l10n("Tau.MessageMenu.Item.Pin")
+    : id == "forward" ? l10n("Tau.MessageMenu.Item.Forward")
+    : id == "share" ? l10n("Tau.MessageMenu.Item.Share")
+    : id == "select" ? l10n("Tau.MessageMenu.Item.Select")
+    : id == "saveMedia" ? l10n("Tau.MessageMenu.Item.SaveMedia")
+    : id == "copyMedia" ? l10n("Tau.MessageMenu.Item.CopyMedia")
+    : id == "saveGif" ? l10n("Tau.MessageMenu.Item.SaveGif")
+    : id == "report" ? l10n("Tau.MessageMenu.Item.Report")
+    : l10n("Tau.MessageMenu.Item.Delete")
+
 on toggle(id) { taugram.menuToggle(id) }
 
 SettingsScreen {
     if data.ready {
         SectionGap()
-        Header(text: "SHOW IN MESSAGE MENU")
+        Header(text: l10n("Tau.MessageMenu.Header"))
         Card {
             for item, i in data.items key item.id {
                 if i > 0 { RowSeparator() }
-                SwitchRow(title: item.title, on: item.on, id: item.id)
+                SwitchRow(title: itemTitle(item.id), on: item.on, id: item.id)
             }
         }
-        Footer(text: "Hidden items only leave the right-click menu. Keyboard shortcuts and swipe actions still work.")
+        Footer(text: l10n("Tau.MessageMenu.Footer"))
     }
 }

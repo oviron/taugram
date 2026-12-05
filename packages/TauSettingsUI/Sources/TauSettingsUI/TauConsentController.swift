@@ -3,6 +3,7 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramTheme
 import TauSettings
+import Localization
 
 private let consentWidth: CGFloat = 400
 private let consentInset: CGFloat = 24
@@ -76,10 +77,8 @@ public final class TauConsentController: ModalViewController {
 
     public init(completion: @escaping (TauDangerousConsent.Decision) -> Void = { _ in }) {
         self.completion = completion
-        //TODOLANG
-        let title = "Dangerous Features"
-        //TODOLANG
-        let text = "Taugram can hide your read receipts, online status and typing, keep messages that others delete, save view-once media and copy content from chats that forbid forwarding.\n\nThese features break the Telegram Terms of Service. Telegram may restrict or ban an account that uses them. Turn them on only if you accept that risk.\n\nYou can change your mind later in Settings → Taugram."
+        let title = L.tau.consentTitle
+        let text = L.tau.consentBody
         self.titleLayout = TextViewLayout(.initialize(string: title, color: theme.colors.text, font: .medium(.header)))
         self.textLayout = TextViewLayout(.initialize(string: text, color: theme.colors.text, font: .normal(.text)))
         self.titleLayout.measure(width: consentWidth - consentInset * 2)
@@ -117,8 +116,7 @@ public final class TauConsentController: ModalViewController {
     public override func viewDidLoad() {
         super.viewDidLoad()
         genericView.update(title: titleLayout, text: textLayout)
-        //TODOLANG
-        genericView.disableButton.set(text: "Disable", for: .Normal)
+        genericView.disableButton.set(text: L.tau.consentDisable, for: .Normal)
         genericView.disableButton.set(handler: { [weak self] _ in
             self?.decide(.disabled)
         }, for: .Click)
@@ -147,8 +145,7 @@ public final class TauConsentController: ModalViewController {
     }
 
     private func updateEnableButton() {
-        //TODOLANG
-        let title = remaining > 0 ? "Enable (\(remaining))" : "Enable"
+        let title = remaining > 0 ? L.tau.consentEnableCountdown(remaining) : L.tau.consentEnable
         genericView.setEnableTitle(title, enabled: remaining == 0)
     }
 

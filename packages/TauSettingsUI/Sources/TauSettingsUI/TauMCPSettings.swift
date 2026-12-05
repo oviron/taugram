@@ -9,6 +9,7 @@ import LoomUI
 import LoomTelegram
 import TauSettings
 import AlertsUI
+import Localization
 
 func TauMCPLogController(context: any AccountContextProtocol) -> ViewController {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
@@ -42,7 +43,6 @@ func TauMCPLogController(context: any AccountContextProtocol) -> ViewController 
         .bundled(id: "tau.mcplog", bundle: .module),
         environment: environment,
         account: context,
-        title: "Agent Activity",
         libraries: libraries
     ) ?? ViewController()
 }
@@ -60,18 +60,14 @@ func toggleTauMCP(window: Window) {
         apply(false)
         return
     }
-    //TODOLANG
-    let info = "AI agents such as Claude Code or Cursor will be able to read your chats through a server on this Mac (127.0.0.1 only, with a secret token).\n\nMessages from other people can contain instructions aimed at the agent. Only connect agents you trust, keep sending off or confirm every message, and revoke the token if it leaks.\n\nLocked and secret chats are never shared, and you can limit agents to chats you pick."
-    //TODOLANG
-    verifyAlert(for: window, header: "Allow Agent Access?", information: info, ok: "Allow", successHandler: { _ in
+    verifyAlert(for: window, header: L.tau.mcpEnableHeader, information: L.tau.mcpEnableInfo, ok: L.tau.mcpEnableAllow, successHandler: { _ in
         apply(true)
     })
 }
 
 func chooseTauMCPSharedChats(window: Window, context: any AccountContextProtocol) {
     let current = TauSettings.shared.current.mcpSelectedChats
-    //TODOLANG
-    TauSettingsUIHooks.shared.selectChats(window, context, "Chats Shared with Agents", current) { selected in
+    TauSettingsUIHooks.shared.selectChats(window, context, L.tau.mcpEnableSharedChatsTitle, current) { selected in
         TauSettings.shared.update { values in
             var values = values
             values.mcpSelectedChats = selected

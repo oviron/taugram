@@ -1,5 +1,6 @@
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+title "Tau.ThemeEditor.Title"
 
 import taugram
 import ui
@@ -10,7 +11,6 @@ state data = [
     "bubbled": false,
     "backdrop": "",
     "bubbleRadius": 16,
-    "radiusMenu": [],
     "oledMode": false,
     "paletteName": "",
     "parentName": "",
@@ -19,11 +19,33 @@ state data = [
     "groups": []
 ] from taugram.colorEditor()
 
+func radiusOption(value) = [
+    "title": value == 16 ? l10n("Tau.ThemeEditor.BubbleCornersDefault", 16) : str(value),
+    "id": str(value),
+    "icon": value == data.bubbleRadius ? "menu_check_selected" : ""
+]
+
+func radiusMenuItems() = [
+    radiusOption(0),
+    radiusOption(4),
+    radiusOption(8),
+    radiusOption(12),
+    radiusOption(16),
+    radiusOption(20),
+    radiusOption(24)
+]
+
+func groupTitle(id) = id == "general" ? l10n("Tau.ThemeEditor.Group.General")
+    : id == "incoming" ? l10n("Tau.ThemeEditor.Group.Incoming")
+    : id == "outgoing" ? l10n("Tau.ThemeEditor.Group.Outgoing")
+    : id == "chat" ? l10n("Tau.ThemeEditor.Group.Chat")
+    : l10n("Tau.ThemeEditor.Group.Other")
+
 on select(id) {
-    if id == "bubbleRadius" { ui.menu("pickRadius", data.radiusMenu) }
+    if id == "bubbleRadius" { ui.menu("pickRadius", radiusMenuItems()) }
 }
 on menu(id) {
-    if id == "bubbleRadius" { ui.menu("pickRadius", data.radiusMenu) }
+    if id == "bubbleRadius" { ui.menu("pickRadius", radiusMenuItems()) }
 }
 on pickRadius(value) {
     let parsed = parseInt(value)
@@ -41,40 +63,40 @@ SettingsScreen {
         }
         SectionGap()
         Card {
-            SelectorRow(title: "Bubble Corners", value: str(data.bubbleRadius), id: "bubbleRadius")
+            SelectorRow(title: l10n("Tau.ThemeEditor.BubbleCorners"), value: str(data.bubbleRadius), id: "bubbleRadius")
         }
-        Footer(text: "Corner radius of message bubbles, in points.")
+        Footer(text: l10n("Tau.ThemeEditor.BubbleCornersFooter"))
         if data.oledMode {
             SectionGap()
-            Header(text: "OLED mode is on and keeps the theme locked. Turn it off in Settings → Taugram to edit colors.")
+            Header(text: l10n("Tau.ThemeEditor.OLEDNotice"))
         }
         SectionGap()
         Card {
             Row(id: "export") {
-                RowTitle(text: "Export Palette…", color: "accent")
+                RowTitle(text: l10n("Tau.ThemeEditor.Export"), color: "accent")
                 Spacer()
             }.onTap { taugram.colorAction("export") }
             RowSeparator()
             Row(id: "import") {
-                RowTitle(text: "Import Palette…", color: "accent")
+                RowTitle(text: l10n("Tau.ThemeEditor.Import"), color: "accent")
                 Spacer()
             }.onTap { taugram.colorAction("import") }
             RowSeparator()
             Row(id: "reset") {
-                RowTitle(text: "Reset to " + data.parentName, color: "red")
+                RowTitle(text: l10n("Tau.ThemeEditor.Reset", data.parentName), color: "red")
                 Spacer()
             }.onTap { taugram.colorAction("reset") }
         }
-        Footer(text: "Current palette: " + data.paletteName + ". Click a color to change it; the whole app updates as you pick. Telegram may still raise the contrast of text that is almost the color of its background.")
+        Footer(text: l10n("Tau.ThemeEditor.PaletteFooter", data.paletteName))
         if count(data.gradient) > 0 {
             SectionGap()
-            Header(text: "OUTGOING BUBBLE GRADIENT")
+            Header(text: l10n("Tau.ThemeEditor.GradientHeader"))
             Card {
                 for item, i in data.gradient key item.key {
                     if i > 0 { RowSeparator() }
                     Row(id: item.key) {
                         Rect().frame(width: 22, height: 22).background(item.color).border("grayIcon@0.4", 1).cornerRadius(6).margin(trailing: 10)
-                        RowTitle(text: item.title, color: data.editing == item.key ? "accent" : "text")
+                        RowTitle(text: l10n("Tau.ThemeEditor.GradientPoint", i + 1), color: data.editing == item.key ? "accent" : "text")
                         Spacer()
                         RowValue(text: item.value)
                     }.onTap { taugram.colorEdit(item.key) }
@@ -82,23 +104,23 @@ SettingsScreen {
                 if count(data.gradient) < 4 {
                     RowSeparator()
                     Row(id: "addPoint") {
-                        RowTitle(text: "Add Point", color: "accent")
+                        RowTitle(text: l10n("Tau.ThemeEditor.AddPoint"), color: "accent")
                         Spacer()
                     }.onTap { taugram.colorAction("addPoint") }
                 }
                 if count(data.gradient) > 1 {
                     RowSeparator()
                     Row(id: "removePoint") {
-                        RowTitle(text: "Remove Last Point", color: "red")
+                        RowTitle(text: l10n("Tau.ThemeEditor.RemoveLastPoint"), color: "red")
                         Spacer()
                     }.onTap { taugram.colorAction("removePoint") }
                 }
             }
-            Footer(text: "Outgoing bubbles blend from the first point to the last. One point gives a solid color.")
+            Footer(text: l10n("Tau.ThemeEditor.GradientFooter"))
         }
         for group in data.groups key group.id {
             SectionGap()
-            Header(text: group.title)
+            Header(text: groupTitle(group.id))
             Card {
                 for item, i in group.keys key item.key {
                     if i > 0 { RowSeparator() }

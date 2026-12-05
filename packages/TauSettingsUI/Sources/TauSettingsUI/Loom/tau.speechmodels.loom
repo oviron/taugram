@@ -1,11 +1,34 @@
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+title "Tau.SpeechModels.Title"
 
 import taugram
 import ui
 
 state data = ["ready": false, "models": []] from taugram.speechModels()
 state pendingDelete = ""
+
+func modelTitle(id) = id == "parakeetV3" ? l10n("Tau.SpeechModels.ParakeetV3.Title")
+    : id == "whisperLargeV3Turbo" ? l10n("Tau.SpeechModels.WhisperLargeV3Turbo.Title")
+    : l10n("Tau.SpeechModels.System.Title")
+
+func modelInfo(id) = id == "parakeetV3" ? l10n("Tau.SpeechModels.ParakeetV3.Info")
+    : id == "whisperLargeV3Turbo" ? l10n("Tau.SpeechModels.WhisperLargeV3Turbo.Info")
+    : l10n("Tau.SpeechModels.System.Info")
+
+func modelStatus(item) = !item.downloadable ? ""
+    : !item.supported ? "\n" + l10n("Tau.SpeechModels.RequiresMacOS14")
+    : item.downloading ? "\n" + l10n("Tau.SpeechModels.Downloading")
+    : item.installed ? "\n" + l10n("Tau.SpeechModels.Downloaded")
+    : item.error != "" ? "\n" + l10n("Tau.SpeechModels.DownloadFailed", item.error)
+    : ""
+
+func modelDesc(item) = modelInfo(item.id) + modelStatus(item)
+
+func modelContext(item) = !item.downloadable || !item.supported ? ""
+    : item.downloading ? str(item.progress) + "%"
+    : item.installed ? ""
+    : l10n("Tau.SpeechModels.Download")
 
 on deletePick(choice) {
     if choice == "delete" && pendingDelete != "" {
@@ -17,28 +40,29 @@ on deletePick(choice) {
 SettingsScreen {
     if data.ready {
         SectionGap()
-        Header(text: "RECOGNITION MODEL")
+        Header(text: l10n("Tau.SpeechModels.Header"))
         Card {
             for item, i in data.models key item.id {
                 if i > 0 { RowSeparator() }
+                let ctx = modelContext(item)
                 Row(id: item.id, height: 52, enabled: item.enabled) {
-                    RowTitleDesc(title: item.title, desc: item.desc, descColor: "secondary")
+                    RowTitleDesc(title: modelTitle(item.id), desc: modelDesc(item), descColor: "secondary")
                     Spacer()
                     if item.selected {
                         RowCheck(on: true)
-                    } else if item.context != "" {
-                        RowValue(text: item.context)
+                    } else if ctx != "" {
+                        RowValue(text: ctx)
                     }
                 }.onTap {
                     if item.enabled { taugram.speechTap(item.id) }
                 }.onMenu {
                     if item.canDelete {
                         pendingDelete = item.id
-                        ui.menu("deletePick", [["title": "Delete Model", "id": "delete", "destructive": true]])
+                        ui.menu("deletePick", [["title": l10n("Tau.SpeechModels.DeleteModel"), "id": "delete", "destructive": true]])
                     }
                 }
             }
         }
-        Footer(text: "Downloaded models run only on this Mac: voice messages never leave it. Models are fetched from Hugging Face and kept until you delete them.")
+        Footer(text: l10n("Tau.SpeechModels.Footer"))
     }
 }

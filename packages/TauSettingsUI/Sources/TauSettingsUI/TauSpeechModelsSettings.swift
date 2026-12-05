@@ -28,34 +28,18 @@ private func speechModelsRecord(_ state: ModelsState) -> Value {
     let rows: [Value] = TauSpeechModel.allCases.map { model in
         let modelState = state.states[model] ?? .unknown
         let installed = model == .system || modelState.installed
-        var description = model.info
-        var enabled = true
-        var selected = false
-        var context = ""
-        if !model.isDownloadable {
-            selected = state.selected == model
-        } else if !supported {
-            enabled = false
-            description += "\nRequires macOS 14 or later."
-        } else if modelState.downloading {
-            description += "\nDownloading… click to cancel."
-            context = "\(Int((modelState.progress * 100).rounded()))%"
-        } else if installed {
-            description += "\nDownloaded. Right-click to delete."
-            selected = state.selected == model
-        } else {
-            if let error = modelState.error {
-                description += "\nDownload failed: \(error)"
-            }
-            context = "Download"
-        }
+        let enabled = !model.isDownloadable || supported
+        let selected = (!model.isDownloadable || (supported && !modelState.downloading && installed)) && state.selected == model
         return .record([
             "id": .string(model.rawValue),
-            "title": .string(model.title),
-            "desc": .string(description),
+            "downloadable": .bool(model.isDownloadable),
+            "supported": .bool(supported),
+            "installed": .bool(installed),
+            "downloading": .bool(model.isDownloadable && supported && modelState.downloading),
+            "progress": .int(Int((modelState.progress * 100).rounded())),
+            "error": .string(modelState.error ?? ""),
             "enabled": .bool(enabled),
             "selected": .bool(selected),
-            "context": .string(context),
             "canDelete": .bool(model.isDownloadable && modelState.installed),
         ])
     }
@@ -118,7 +102,6 @@ func TauSpeechModelsController(context: any AccountContextProtocol) -> ViewContr
         .bundled(id: "tau.speechmodels", bundle: .module),
         environment: environment,
         account: context,
-        title: "Recognition Model",
         libraries: libraries
     ) ?? ViewController()
 }

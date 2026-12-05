@@ -19,7 +19,6 @@ func TauMessageMenuController(context: any AccountContextProtocol) -> ViewContro
             let items: [Value] = TauMessageMenuItem.allCases.map { item in
                 .record([
                     "id": .string(item.rawValue),
-                    "title": .string(item.title),
                     "on": .bool(!hidden.contains(item.rawValue)),
                 ])
             }
@@ -43,7 +42,6 @@ func TauMessageMenuController(context: any AccountContextProtocol) -> ViewContro
         .bundled(id: "tau.messagemenu", bundle: .module),
         environment: environment,
         account: context,
-        title: "Message Menu",
         libraries: libraries
     ) ?? ViewController()
 }
