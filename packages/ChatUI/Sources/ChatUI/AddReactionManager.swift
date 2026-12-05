@@ -1117,7 +1117,8 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
     }
     
     private func glassShapeRects(rect: CGRect) -> [CGRect] {
-        let bubbleRect = NSMakeRect(rect.width - 40, rect.maxY - 10, 20, 20)
+        let x = max(rect.minX + 12, rect.maxX - 74)
+        let bubbleRect = NSMakeRect(x, rect.maxY - 10, 20, 20)
         return [rect, bubbleRect]
     }
     

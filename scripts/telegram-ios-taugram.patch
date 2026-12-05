@@ -904,6 +904,30 @@ index 9f5454550e3c181399365518cedf87c0d13d219b..985958115d97bce5f374bf9b1dce7ea5
                                                  var resourceIds: [MediaResourceId] = []
                                                  transaction.deleteMessagesInRange(peerId: peerId, namespace: minAvailableMessageId.namespace, minId: 1, maxId: minAvailableMessageId.id, forEachMedia: { media in
                                                      addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Wallet/Wallet.swift b/submodules/TelegramCore/Sources/TelegramEngine/Wallet/Wallet.swift
+index a9f05c31362e510ee15e460c90d89bf56c1e97c7..0c7b9d8063369ab98dd084b326a10b7193796bfc 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Wallet/Wallet.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Wallet/Wallet.swift
+@@ -437,6 +437,7 @@ public enum WalletSendTransferError: Error, Equatable, Sendable {
+ }
+ 
+ public enum WalletGetStateError: Error {
++    case unavailable // Taugram
+     case generic
+ }
+ 
+@@ -673,7 +674,10 @@ func _internal_getExistingWaltBalance(account: Account) -> Signal<WalletExisting
+ 
+ func _internal_getWalletState(account: Account) -> Signal<WalletState, WalletGetStateError> {
+     return account.network.request(Api.functions.wallet.getState())
+-    |> mapError { _ -> WalletGetStateError in
++    |> mapError { error -> WalletGetStateError in
++        if error.errorDescription == "WALLET_UNAVAILABLE" { // Taugram
++            return .unavailable // Taugram
++        } // Taugram
+         return .generic
+     }
+     |> map { result in
 diff --git a/submodules/TelegramCore/Sources/Utils/MessageUtils.swift b/submodules/TelegramCore/Sources/Utils/MessageUtils.swift
 index 01bec102c62b823a0e6196cfe8c1b079c10d1211..840b7272fc180e0945112650810bd83ecd043e1b 100644
 --- a/submodules/TelegramCore/Sources/Utils/MessageUtils.swift
@@ -920,3 +944,98 @@ index 01bec102c62b823a0e6196cfe8c1b079c10d1211..840b7272fc180e0945112650810bd83e
          if self.flags.contains(.CopyProtected) {
              return true
          } else if let group = self.peers[self.id.peerId] as? TelegramGroup, group.flags.contains(.copyProtectionEnabled) {
+diff --git a/submodules/WalletContext/Sources/WalletContextImpl.swift b/submodules/WalletContext/Sources/WalletContextImpl.swift
+index aa559d1cb825498fa59c2657f894b8deef203de3..fa91be445188b7bf6fa16e4b3940bbb6280d3c74 100644
+--- a/submodules/WalletContext/Sources/WalletContextImpl.swift
++++ b/submodules/WalletContext/Sources/WalletContextImpl.swift
+@@ -90,6 +90,8 @@ actor WalletContextImpl {
+     var serverStateRefreshRequested = false
+     var serverStateMutationRevision: UInt64 = 0
+     var serverStateNeedsActivation = false
++    var isServerWalletUnavailable = false // Taugram
++    var serverStateRetryAttempt = 0 // Taugram
+     
+     var transactionHistory = WalletTransactionHistory()
+     var preparedTransfers: [String: PreparedEngineTransferRecord] = [:]
+@@ -273,10 +275,16 @@ actor WalletContextImpl {
+         guard revision > self.latestEnvironmentRevision else { return }
+         let wasNetworkUsable = self.canUseNetworkRuntime
+         let becameForeground = foreground && !self.isApplicationInForeground
++        let wasAccountCurrent = self.isAccountCurrent // Taugram
++        let wasNetworkAvailable = self.isNetworkAvailable // Taugram
+         self.latestEnvironmentRevision = revision
+         self.isApplicationInForeground = foreground
+         self.isAccountCurrent = accountIsCurrent
+         self.isNetworkAvailable = networkAvailable
++        if (accountIsCurrent && !wasAccountCurrent) || (networkAvailable && !wasNetworkAvailable) { // Taugram
++            self.isServerWalletUnavailable = false // Taugram
++            self.serverStateRetryAttempt = 0 // Taugram
++        } // Taugram
+         if !accountIsCurrent {
+             self.discardPendingTransferRegistrations()
+             self.authorization.invalidate()
+@@ -326,6 +334,8 @@ actor WalletContextImpl {
+         guard !self.isShutdown else { return }
+         guard revision > self.latestWalletStateRevision else { return }
+         self.latestWalletStateRevision = revision
++        self.isServerWalletUnavailable = false // Taugram
++        self.serverStateRetryAttempt = 0 // Taugram
+         guard self.isStoredStateRestored else {
+             self.pendingInitialServerWalletState = (value, true)
+             return
+@@ -506,10 +516,15 @@ actor WalletContextImpl {
+     private var needsServerWalletStateRefresh: Bool {
+         (self.serverWalletState == nil || self.serverStateNeedsActivation)
+             && self.currentState.activeOperation?.defersServerWalletState != true
++            && !self.isServerWalletUnavailable // Taugram
+     }
+ 
+     func requestServerWalletState(forceRefreshAfterCurrent: Bool = false) {
+-        guard self.canUseNetworkRuntime else { return }
++        if forceRefreshAfterCurrent { // Taugram
++            self.isServerWalletUnavailable = false // Taugram
++            self.serverStateRetryAttempt = 0 // Taugram
++        } // Taugram
++        guard self.canUseNetworkRuntime, !self.isServerWalletUnavailable else { return } // Taugram
+         if self.serverStateTask != nil {
+             if forceRefreshAfterCurrent {
+                 self.serverStateRefreshRequested = true
+@@ -586,6 +601,12 @@ actor WalletContextImpl {
+             self.serverStateRetryTask = nil
+             self.applyServerWalletState(value, forceActivation: promotedReplacement, balanceOverlayRevision: balanceOverlayRevision)
+         } catch is CancellationError {
++        } catch WalletGetStateError.unavailable { // Taugram
++            self.logger.log("wallet_state_unavailable") // Taugram
++            self.isServerWalletUnavailable = true // Taugram
++            self.serverStateRetryAttempt = 0 // Taugram
++            self.serverStateRetryTask?.cancel() // Taugram
++            self.serverStateRetryTask = nil // Taugram
+         } catch {
+             self.logger.error("wallet_state_failed", error)
+             if !self.isShutdown,
+@@ -653,6 +674,8 @@ actor WalletContextImpl {
+             return
+         }
+         self.deferredServerWalletState = nil
++        self.isServerWalletUnavailable = false // Taugram
++        self.serverStateRetryAttempt = 0 // Taugram
+         self.serverStateRetryTask?.cancel()
+         self.serverStateRetryTask = nil
+         self.serverWalletState = value
+@@ -1558,13 +1581,15 @@ actor WalletContextImpl {
+               self.needsServerWalletStateRefresh else {
+             return
+         }
++        self.serverStateRetryAttempt += 1 // Taugram
+         self.serverStateRetryTask = Task { [weak self] in
+             await self?.performServerStateRetryDelay()
+         }
+     }
+ 
+     private func performServerStateRetryDelay() async {
+-        try? await Task.sleep(nanoseconds: 5_000_000_000)
++        let delaySeconds = min(300.0, 5.0 * pow(2.0, Double(max(0, self.serverStateRetryAttempt - 1)))) // Taugram
++        try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000)) // Taugram
+         guard !Task.isCancelled,
+               !self.isShutdown else {
+             return
