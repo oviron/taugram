@@ -1,4 +1,5 @@
 import Cocoa
+import Security
 
 public final class ApiEnvironment {
     public static let apiId: Int32 = {
@@ -23,14 +24,80 @@ public final class ApiEnvironment {
     
     
     
-    public static var containerURL: URL? {
-        let appGroupName = ApiEnvironment.group
-        let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)?.appendingPathComponent(prefix)
-        if let containerUrl = containerUrl {
-            try? FileManager.default.createDirectory(at: containerUrl, withIntermediateDirectories: true, attributes: nil)
-            return containerUrl
+    private static func hasMatchingTeamIdentifier(_ expected: String) -> Bool {
+        var code: SecCode?
+        guard SecCodeCopySelf(SecCSFlags(), &code) == errSecSuccess, let selfCode = code else {
+            return false
+        }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(selfCode, SecCSFlags(), &staticCode) == errSecSuccess, let target = staticCode else {
+            return false
+        }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(target, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dict = info as? [String: Any],
+              let team = dict[kSecCodeInfoTeamIdentifier as String] as? String else {
+            return false
+        }
+        return team == expected
+    }
+
+    internal static func isWritableDirectory(_ url: URL) -> Bool {
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: url, withIntermediateDirectories: true, attributes: nil)
+            let probe = url.appendingPathComponent(".write-probe-\(ProcessInfo.processInfo.processIdentifier)")
+            guard fm.createFile(atPath: probe.path, contents: Data()) else {
+                return false
+            }
+            try? fm.removeItem(at: probe)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    internal static func resolveContainerRoot(
+        hasMatchingTeam: Bool,
+        groupContainerURL: () -> URL?,
+        appSupportURL: () -> URL?,
+        isWritable: (URL) -> Bool,
+        bundleId: String,
+        prefix: String
+    ) -> (url: URL, isGroupContainer: Bool)? {
+        if hasMatchingTeam,
+           let groupRoot = groupContainerURL(),
+           isWritable(groupRoot.appendingPathComponent(prefix)) {
+            return (groupRoot, true)
+        }
+        if let appSupport = appSupportURL() {
+            let fallbackRoot = appSupport.appendingPathComponent(bundleId, isDirectory: true)
+            if isWritable(fallbackRoot.appendingPathComponent(prefix)) {
+                return (fallbackRoot, false)
+            }
         }
         return nil
+    }
+
+    private static let resolvedContainerRoot: (url: URL, isGroupContainer: Bool)? = {
+        let fm = FileManager.default
+        return resolveContainerRoot(
+            hasMatchingTeam: hasMatchingTeamIdentifier(teamId),
+            groupContainerURL: { fm.containerURL(forSecurityApplicationGroupIdentifier: group) },
+            appSupportURL: { fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first },
+            isWritable: isWritableDirectory,
+            bundleId: bundleId,
+            prefix: prefix
+        )
+    }()
+
+    public static var containerURL: URL? {
+        guard let root = resolvedContainerRoot?.url else {
+            return nil
+        }
+        let containerUrl = root.appendingPathComponent(prefix)
+        try? FileManager.default.createDirectory(at: containerUrl, withIntermediateDirectories: true, attributes: nil)
+        return containerUrl
     }
     
     public static func migrate() {
@@ -53,9 +120,10 @@ public final class ApiEnvironment {
     }
     
     public static var legacyContainerURL: URL? {
-        let appGroupName = ApiEnvironment.group
-        let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
-        return containerUrl
+        guard let resolved = resolvedContainerRoot, resolved.isGroupContainer else {
+            return nil
+        }
+        return resolved.url
     }
     
     public static var group: String {
