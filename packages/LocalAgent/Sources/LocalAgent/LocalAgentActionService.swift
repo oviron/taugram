@@ -225,6 +225,7 @@ public struct LocalAgentHooks {
     public var lockdownFileRule: ((TelegramMediaFile, LockdownMode.Scope) -> LockdownMode.Rule)?
     public var confirmLockdownFileAction: ((TelegramMediaFile, Window, LockdownMode.Scope, String, String, String, @escaping (Bool) -> Void) -> Void)?
     public var isHiddenChat: ((PeerId) -> Bool)?
+    public var isNewsHidden: (() -> Bool)?
 
     public init(folderPredicate: @escaping (ChatListFilter) -> ChatListFilterPredicate?) {
         self.folderPredicate = folderPredicate
@@ -635,7 +636,7 @@ public final class LocalAgentActionService {
     }
 
     public static var actionSignatures: [String] {
-        return LocalAgentCatalog.tools.filter { $0.rule != .deny }.map(\.signature)
+        return LocalAgentCatalog.visibleTools.filter { $0.rule != .deny }.map(\.signature)
     }
 
     public func screenContext() -> String? {
@@ -983,7 +984,7 @@ public final class LocalAgentActionService {
     }
 
     private func reportToolsIfNeeded(client: LocalAgentClient) {
-        let names = LocalAgentCatalog.tools.map { $0.name }.sorted()
+        let names = LocalAgentCatalog.visibleTools.map { $0.name }.sorted()
         guard !names.isEmpty else {
             return
         }

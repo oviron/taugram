@@ -12,6 +12,7 @@ import ChatListUI
 import PollResultsUI
 import ShareUI
 import TelegramCallsCore
+import TauSettings
 
 extension ChatInteraction {
     var context: AccountContext {
@@ -129,7 +130,7 @@ func installChatInterfaceUIHooks() {
         return mapChatInterfaceInAppLink(link)
     }
     AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in
-        return newsFeedEnabled(context: context)
+        return combineLatest(newsFeedEnabled(context: context), TauSettings.shared.signal |> map { $0.hideNews } |> distinctUntilChanged) |> map { $0 && !$1 } |> distinctUntilChanged
     }
     installChatInterfaceHooks(ChatInterfaceHooks(executeUrl: { chatInteraction, url in
         execute(inapp: inApp(for: url.nsstring, context: chatInteraction.context, openInfo: chatInteraction.openInfo, hashtag: chatInteraction.modalSearch, command: chatInteraction.sendPlainText, applyProxy: chatInteraction.applyProxy))

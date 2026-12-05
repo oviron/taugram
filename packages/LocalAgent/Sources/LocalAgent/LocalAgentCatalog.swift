@@ -30,9 +30,21 @@ public enum LocalAgentCatalog {
     static let recheckInterval: Double = 30
 
     public static let assistantLoomTools: Set<String> = ["loom_docs", "loom_strings", "loom_list_screens", "loom_read_screen", "loom_read_components", "loom_check", "loom_render", "loom_write_screen", "loom_edit_screen", "loom_revert_screen", "loom_version", "loom_pending_changes"]
+    private static let newsTools: Set<String> = ["news_feed", "search_news", "news_feedback", "news_interests"]
+
+    private static func visibleTools(_ tools: [LocalAgentTool]) -> [LocalAgentTool] {
+        guard LocalAgentHooks.shared?.isNewsHidden?() == true else {
+            return tools
+        }
+        return tools.filter { !newsTools.contains($0.name) }
+    }
 
     public static var tools: [LocalAgentTool] {
         return current().tools
+    }
+
+    public static var visibleTools: [LocalAgentTool] {
+        return visibleTools(current().tools)
     }
 
     public static var defaultRules: [String: LocalAgentRule] {
@@ -109,7 +121,7 @@ public enum LocalAgentCatalog {
             guard let name = tool["name"] as? String, let rule = (tool["rule"] as? String).flatMap(LocalAgentRule.init(rawValue:)) else {
                 return nil
             }
-            if !newsFeedApiIsAvailable, ["news_feed", "search_news", "news_feedback", "news_interests"].contains(name) {
+            if !newsFeedApiIsAvailable, newsTools.contains(name) {
                 return nil
             }
             if name.hasPrefix("loom_"), LocalAgentHooks.shared?.loomTool == nil || !assistantLoomTools.contains(name) {
