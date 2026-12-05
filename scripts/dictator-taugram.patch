@@ -1,0 +1,245 @@
+diff --git a/Sources/HarnessCore/ClientPeer.swift b/Sources/HarnessCore/ClientPeer.swift
+index 2dc27b95edd4f1ff1919b0f66ceacd3218cfa92a..6395ab35de509df3fe23f4e06afcbc8d217d0669 100644
+--- a/Sources/HarnessCore/ClientPeer.swift
++++ b/Sources/HarnessCore/ClientPeer.swift
+@@ -1,3 +1,4 @@
++import CryptoKit
+ import Foundation
+ import Security
+ 
+@@ -81,8 +82,28 @@ public struct ClientPeerSigning: Equatable {
+     }
+ }
+ 
++public enum ClientPeerSelfSigning: Equatable {
++    case team(String)
++    case certificate(String)
++    case adhoc
++    case unknown
++}
++
++public struct ClientPeerRequirements: Equatable {
++    public let identity: String
++    public let requirement: String
++    public let setupRequirement: String
++
++    public init(identity: String, requirement: String, setupRequirement: String) {
++        self.identity = identity
++        self.requirement = requirement
++        self.setupRequirement = setupRequirement
++    }
++}
++
+ public enum ClientPeer {
+     public static let team = "6N38VWS5BX"
++    public static let taugramBundleIdentifier = "com.kidzyaka.taugram"
+     public static let minimumTelegramBuild = "283390"
+     public static let buildFloor = "info[CFBundleVersion] >= \"\(minimumTelegramBuild)\""
+     private static let signer = "(certificate leaf[subject.OU] = \"\(team)\" or certificate leaf[field.1.2.840.113635.100.6.1.9] exists)"
+@@ -99,18 +120,66 @@ public enum ClientPeer {
+     private static var verdicts: [Data: ClientPeerVerdict] = [:]
+     private static var lastRefusal: [Int32: Date] = [:]
+ 
+-    public static let isSelfTeamSigned: Bool = {
++    public static func requirements(for signing: ClientPeerSelfSigning) -> ClientPeerRequirements {
++        switch signing {
++        case let .team(teamID) where teamID == team:
++            return ClientPeerRequirements(identity: identity, requirement: requirement, setupRequirement: setupRequirement)
++        case let .team(teamID):
++            let teamSigner = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
++            return ClientPeerRequirements(
++                identity: "(identifier \"\(taugramBundleIdentifier)\" or identifier \"ru.keepcoder.Telegram\" or identifier \"org.telegram.agent-harness\") and \(teamSigner)",
++                requirement: "((identifier \"\(taugramBundleIdentifier)\" and \(buildFloor)) or (identifier \"ru.keepcoder.Telegram\" and \(buildFloor)) or identifier \"org.telegram.agent-harness\") and \(teamSigner)",
++                setupRequirement: "identifier \"\(setupIdentifier)\" and \(teamSigner)"
++            )
++        case let .certificate(sha1):
++            let certSigner = "certificate leaf = H\"\(sha1)\""
++            return ClientPeerRequirements(
++                identity: "(identifier \"\(taugramBundleIdentifier)\" or identifier \"ru.keepcoder.Telegram\" or identifier \"org.telegram.agent-harness\") and \(certSigner)",
++                requirement: "((identifier \"\(taugramBundleIdentifier)\" and \(buildFloor)) or (identifier \"ru.keepcoder.Telegram\" and \(buildFloor)) or identifier \"org.telegram.agent-harness\") and \(certSigner)",
++                setupRequirement: "identifier \"\(setupIdentifier)\" and \(certSigner)"
++            )
++        case .adhoc, .unknown:
++            return ClientPeerRequirements(identity: identity, requirement: requirement, setupRequirement: setupRequirement)
++        }
++    }
++
++    public static let selfSigning: ClientPeerSelfSigning = {
+         var code: SecCode?
+         guard SecCodeCopySelf([], &code) == errSecSuccess, let code else {
+-            return false
++            return .unknown
+         }
+-        var compiled: SecRequirement?
+-        guard SecRequirementCreateWithString("anchor apple generic and certificate leaf[subject.OU] = \"\(team)\"" as CFString, [], &compiled) == errSecSuccess, let compiled else {
+-            return false
++        var staticCode: SecStaticCode?
++        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else {
++            return .unknown
+         }
+-        return SecCodeCheckValidity(code, [], compiled) == errSecSuccess
++        var info: CFDictionary?
++        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
++              let facts = info as? [String: Any] else {
++            return .unknown
++        }
++        if let team = facts[kSecCodeInfoTeamIdentifier as String] as? String, !team.isEmpty {
++            return .team(team)
++        }
++        if let certificates = facts[kSecCodeInfoCertificates as String] as? [SecCertificate],
++           let leaf = certificates.first {
++            let bytes = SecCertificateCopyData(leaf) as Data
++            let sha1 = Insecure.SHA1.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
++            return .certificate(sha1)
++        }
++        return .adhoc
++    }()
++
++    public static let isSelfTeamSigned: Bool = {
++        if case .team(team) = selfSigning {
++            return true
++        }
++        return false
+     }()
+ 
++    public static var enforcesPeerTrust: Bool {
++        return selfSigning != .adhoc
++    }
++
+     public static var isOverridden: Bool {
+         #if DEBUG
+         return ProcessInfo.processInfo.environment[overrideVariable] == "1"
+@@ -132,7 +201,7 @@ public enum ClientPeer {
+     }
+ 
+     public static func scope(_ fd: Int32) -> ClientScope {
+-        return scope(verdict: { verdict(fd) }, override: isOverridden, selfSigned: isSelfTeamSigned, forceSetup: isSetupScopeForced)
++        return scope(verdict: { verdict(fd) }, override: isOverridden, selfSigned: enforcesPeerTrust, forceSetup: isSetupScopeForced)
+     }
+ 
+     public static func scope(verdict: () -> ClientPeerVerdict, override: Bool, selfSigned: Bool, forceSetup: Bool) -> ClientScope {
+@@ -193,9 +262,10 @@ public enum ClientPeer {
+         var verdict = ClientPeerVerdict.stranger
+         var code: SecCode?
+         if SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: tokenData] as CFDictionary, [], &code) == errSecSuccess, let code {
++            let active = ClientPeer.requirements(for: selfSigning)
+             let released = satisfies(code, developerIDRequirement)
+-            let signed = satisfies(code, identity)
+-            verdict = ClientPeer.verdict(signed: signed, current: signed && satisfies(code, requirement), released: released, signing: released ? signing(code) : nil, setupTool: !signed && satisfies(code, setupRequirement))
++            let signed = satisfies(code, active.identity)
++            verdict = ClientPeer.verdict(signed: signed, current: signed && satisfies(code, active.requirement), released: released, signing: released ? signing(code) : nil, setupTool: !signed && satisfies(code, active.setupRequirement))
+         }
+         lock.lock()
+         if verdicts.count > 64 {
+diff --git a/Sources/HarnessCore/TelegramApps.swift b/Sources/HarnessCore/TelegramApps.swift
+index bf0d4250f07720592798a75b89ce1d1759e4ce02..5a2e49ca0be444c4eba2e36d9e394388d5e866bd 100644
+--- a/Sources/HarnessCore/TelegramApps.swift
++++ b/Sources/HarnessCore/TelegramApps.swift
+@@ -20,6 +20,9 @@ public struct TelegramApp: Equatable {
+         if bundleIdentifier == "com.tdesktop.Telegram" {
+             return "Telegram Desktop"
+         }
++        if bundleIdentifier == TelegramApps.taugramBundleIdentifier {
++            return version.isEmpty ? "Taugram" : "Taugram \(version)"
++        }
+         guard bundleIdentifier == TelegramApps.bundleIdentifier else {
+             return url.deletingPathExtension().lastPathComponent
+         }
+@@ -35,11 +38,13 @@ public enum TelegramAppProblem: Equatable {
+ 
+ public enum TelegramApps {
+     public static let bundleIdentifier = "ru.keepcoder.Telegram"
++    public static let taugramBundleIdentifier = "com.kidzyaka.taugram"
++    public static let supportedBundleIdentifiers = [bundleIdentifier, taugramBundleIdentifier]
+     public static let otherBundleIdentifiers = ["com.tdesktop.Telegram", "org.telegram.desktop"]
+     public static let harnessMarker = "Contents/Resources/LocalAgent_LocalAgent.bundle"
+ 
+     public static var allBundleIdentifiers: [String] {
+-        return [bundleIdentifier] + otherBundleIdentifiers
++        return supportedBundleIdentifiers + otherBundleIdentifiers
+     }
+ 
+     public static var downloadWebURL: URL {
+@@ -52,7 +57,7 @@ public enum TelegramApps {
+         }
+         let build = info["CFBundleVersion"] as? String ?? ""
+         let version = info["CFBundleShortVersionString"] as? String ?? ""
+-        let harness = identifier == bundleIdentifier && (fileManager.fileExists(atPath: url.appendingPathComponent(harnessMarker).path) || isHarnessBuildNumber(build))
++        let harness = supportedBundleIdentifiers.contains(identifier) && (fileManager.fileExists(atPath: url.appendingPathComponent(harnessMarker).path) || isHarnessBuildNumber(build))
+         return TelegramApp(url: url.standardizedFileURL, bundleIdentifier: identifier, version: version, build: build, isHarness: harness)
+     }
+ 
+@@ -88,10 +93,10 @@ public enum TelegramApps {
+             return nil
+         }
+         let harness = installed.first { $0.isHarness }
+-        if let refusedApp = refused.first(where: { $0.bundleIdentifier == bundleIdentifier }) {
++        if let refusedApp = refused.first(where: { supportedBundleIdentifiers.contains($0.bundleIdentifier) }) {
+             return refusedApp.isHarness ? .refused(refusedApp) : .wrongBuildRunning(refusedApp, harness: harness)
+         }
+-        let runningTelegram = running.filter { $0.bundleIdentifier == bundleIdentifier }
++        let runningTelegram = running.filter { supportedBundleIdentifiers.contains($0.bundleIdentifier) }
+         if !runningTelegram.isEmpty, !runningTelegram.contains(where: { $0.isHarness }) {
+             return .wrongBuildRunning(runningTelegram[0], harness: harness)
+         }
+diff --git a/Tests/HarnessCoreTests/ClientRoutePolicyTests.swift b/Tests/HarnessCoreTests/ClientRoutePolicyTests.swift
+index c6622d32fcf0d4ab26d90784a48683ee2c8aff1d..a69607750206034e4e5c5e2189d79401ccc42b15 100644
+--- a/Tests/HarnessCoreTests/ClientRoutePolicyTests.swift
++++ b/Tests/HarnessCoreTests/ClientRoutePolicyTests.swift
+@@ -43,6 +43,30 @@ final class ClientRoutePolicyTests: XCTestCase {
+         XCTAssertFalse(ClientPeer.identity.contains("CFBundleVersion"))
+     }
+ 
++    func testDerivedRequirementsForForkTeamAndLocalCertificateCompile() {
++        for signing in [ClientPeerSelfSigning.team(ClientPeer.team), .adhoc, .unknown] {
++            let strict = ClientPeer.requirements(for: signing)
++            XCTAssertEqual(strict.identity, ClientPeer.identity)
++            XCTAssertEqual(strict.requirement, ClientPeer.requirement)
++            XCTAssertEqual(strict.setupRequirement, ClientPeer.setupRequirement)
++        }
++
++        let variants = [
++            ClientPeer.requirements(for: .team("AF4N4AKWPQ")),
++            ClientPeer.requirements(for: .certificate("83f87975852cbdafc7fd9b55ae44618c2e4bdfb7"))
++        ]
++        for variant in variants {
++            for text in [variant.identity, variant.requirement, variant.setupRequirement] {
++                var compiled: SecRequirement?
++                XCTAssertEqual(SecRequirementCreateWithString(text as CFString, [], &compiled), errSecSuccess, text)
++            }
++            XCTAssertTrue(variant.identity.contains("com.kidzyaka.taugram"))
++            XCTAssertTrue(variant.requirement.contains("com.kidzyaka.taugram"))
++            XCTAssertTrue(variant.requirement.contains(ClientPeer.buildFloor))
++            XCTAssertTrue(variant.setupRequirement.contains(ClientPeer.setupIdentifier))
++        }
++    }
++
+     func testAPeerIsRefusedForTheFirstRuleItBreaks() {
+         let hardened = ClientPeerSigning(flags: SecCodeSignatureFlags.runtime.rawValue, debuggable: false)
+         let plain = ClientPeerSigning(flags: 0, debuggable: false)
+diff --git a/Tests/HarnessCoreTests/TelegramAppsTests.swift b/Tests/HarnessCoreTests/TelegramAppsTests.swift
+index 983c53182698ccc560024376fad33dcdadd83f3a..36746028f5ba9a4f3e3de8909ca0a3376eae1f95 100644
+--- a/Tests/HarnessCoreTests/TelegramAppsTests.swift
++++ b/Tests/HarnessCoreTests/TelegramAppsTests.swift
+@@ -45,6 +45,11 @@ final class TelegramAppsTests: XCTestCase {
+         XCTAssertEqual(regular.title, "Telegram 12.10")
+         XCTAssertTrue(try XCTUnwrap(TelegramApps.app(at: makeApp("Debug", build: "283456", localAgent: true))).isHarness)
+         XCTAssertTrue(try XCTUnwrap(TelegramApps.app(at: makeApp("CI", build: "283456.4015"))).isHarness)
++        let taugram = try XCTUnwrap(TelegramApps.app(at: makeApp("Taugram", identifier: TelegramApps.taugramBundleIdentifier, build: "283670", version: "13.4.0", localAgent: true)))
++        XCTAssertTrue(taugram.isHarness)
++        XCTAssertEqual(taugram.title, "Taugram 13.4.0")
++        let taugramWithoutAgent = try XCTUnwrap(TelegramApps.app(at: makeApp("TaugramPlain", identifier: TelegramApps.taugramBundleIdentifier, build: "283670", version: "13.4.0", localAgent: false)))
++        XCTAssertFalse(taugramWithoutAgent.isHarness)
+         let desktop = try XCTUnwrap(TelegramApps.app(at: makeApp("Telegram Desktop", identifier: "com.tdesktop.Telegram", build: "1.2", localAgent: true)))
+         XCTAssertFalse(desktop.isHarness)
+         XCTAssertEqual(desktop.title, "Telegram Desktop")
+@@ -94,6 +99,9 @@ final class TelegramAppsTests: XCTestCase {
+     func testRefusedHarness() {
+         let harness = app("Telegram", harness: true)
+         XCTAssertEqual(TelegramApps.problem(installed: [harness], running: [harness], refused: [harness], connected: false), .refused(harness))
++        let taugram = app("Taugram", harness: true, identifier: TelegramApps.taugramBundleIdentifier)
++        XCTAssertNil(TelegramApps.problem(installed: [taugram], running: [taugram], refused: [], connected: false))
++        XCTAssertEqual(TelegramApps.problem(installed: [taugram], running: [taugram], refused: [taugram], connected: false), .refused(taugram))
+     }
+ 
+     func testRefusedPidsExpire() {

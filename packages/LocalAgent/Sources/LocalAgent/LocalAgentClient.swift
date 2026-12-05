@@ -190,6 +190,10 @@ public struct LocalAgentClient {
         LocalAgentClient.isSocket(socketPath)
     }
 
+    public static func defaultServerRequirement() -> String {
+        return LocalAgentPeerTrust.defaultServerRequirement()
+    }
+
     static func peer(of fd: Int32, satisfies requirement: String) -> Bool {
         return LocalAgentPeerTrust.shared.peer(of: fd, satisfies: requirement)
     }

@@ -1,10 +1,64 @@
+import CryptoKit
 import Foundation
 import Security
+
+enum LocalAgentSelfSigning: Equatable {
+    case team(String)
+    case certificate(String)
+    case adhoc
+    case unknown
+}
 
 final class LocalAgentPeerTrust {
     static let shared = LocalAgentPeerTrust()
     static let maxEntries = 16
     static let lifetime: TimeInterval = 60
+
+    static func serverRequirement(for signing: LocalAgentSelfSigning, bundleIdentifier: String = DictatorInstall.bundleIdentifier) -> String {
+        switch signing {
+        case let .team(team):
+            return "identifier \"\(bundleIdentifier)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
+        case let .certificate(sha1):
+            return "identifier \"\(bundleIdentifier)\" and certificate leaf = H\"\(sha1)\""
+        case .adhoc:
+            return "identifier \"\(bundleIdentifier)\""
+        case .unknown:
+            return "identifier \"\(bundleIdentifier)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(DictatorInstall.teamIdentifier)\""
+        }
+    }
+
+    static func currentSelfSigning() -> LocalAgentSelfSigning {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else {
+            return .unknown
+        }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else {
+            return .unknown
+        }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let facts = info as? [String: Any] else {
+            return .unknown
+        }
+        if let team = facts[kSecCodeInfoTeamIdentifier as String] as? String, !team.isEmpty {
+            return .team(team)
+        }
+        if let certificates = facts[kSecCodeInfoCertificates as String] as? [SecCertificate],
+           let leaf = certificates.first {
+            guard #available(macOS 10.15, *) else {
+                return .unknown
+            }
+            let bytes = SecCertificateCopyData(leaf) as Data
+            let sha1 = Insecure.SHA1.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            return .certificate(sha1)
+        }
+        return .adhoc
+    }
+
+    static func defaultServerRequirement() -> String {
+        return serverRequirement(for: currentSelfSigning())
+    }
 
     struct Peer: Hashable {
         let pid: pid_t

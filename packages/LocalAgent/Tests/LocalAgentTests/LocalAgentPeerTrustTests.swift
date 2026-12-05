@@ -205,4 +205,21 @@ final class LocalAgentPeerTrustTests: LocalAgentTestCase {
         }
         XCTAssertEqual(trust.validityChecks, 6)
     }
+
+    func testServerRequirementMatchesSigningVariants() {
+        let cases: [(LocalAgentSelfSigning, String)] = [
+            (.team("6N38VWS5BX"), "identifier \"org.telegram.agent-harness\" and anchor apple generic and certificate leaf[subject.OU] = \"6N38VWS5BX\""),
+            (.team("AF4N4AKWPQ"), "identifier \"org.telegram.agent-harness\" and anchor apple generic and certificate leaf[subject.OU] = \"AF4N4AKWPQ\""),
+            (.certificate("83f87975852cbdafc7fd9b55ae44618c2e4bdfb7"), "identifier \"org.telegram.agent-harness\" and certificate leaf = H\"83f87975852cbdafc7fd9b55ae44618c2e4bdfb7\""),
+            (.adhoc, "identifier \"org.telegram.agent-harness\""),
+            (.unknown, "identifier \"org.telegram.agent-harness\" and anchor apple generic and certificate leaf[subject.OU] = \"6N38VWS5BX\"")
+        ]
+        for (signing, expected) in cases {
+            let text = LocalAgentPeerTrust.serverRequirement(for: signing)
+            XCTAssertEqual(text, expected)
+            var compiled: SecRequirement?
+            XCTAssertEqual(SecRequirementCreateWithString(text as CFString, [], &compiled), errSecSuccess, text)
+            XCTAssertNotNil(compiled)
+        }
+    }
 }
