@@ -13,6 +13,7 @@ commands:
   prepare-submodules
   prepare-secrets
   check-static
+  check-local-tests
   check-loom
   sign-app <app_path>
   verify-app <app_path> <archs>
@@ -75,6 +76,11 @@ check_static() {
         python3 -B tools/lint-deps
     fi
     plutil -lint Telegram.xcodeproj/project.pbxproj
+}
+
+check_local_tests() {
+    swift test --package-path packages/ApiCredentials
+    python3 -B -m unittest buildbox/test_local_build.py
 }
 
 check_loom() {
@@ -297,6 +303,7 @@ case "$CMD" in
     prepare-submodules) prepare_submodules "$@" ;;
     prepare-secrets) prepare_secrets "$@" ;;
     check-static) check_static "$@" ;;
+    check-local-tests) check_local_tests "$@" ;;
     check-loom) check_loom "$@" ;;
     sign-app) [ "$#" -eq 1 ] || usage; sign_app "$1" ;;
     verify-app) [ "$#" -eq 2 ] || usage; verify_app "$1" "$2" ;;

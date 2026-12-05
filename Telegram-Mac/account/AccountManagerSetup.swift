@@ -168,9 +168,19 @@ struct DatabaseDeviceKeychain {
             entries.removeValue(forKey: EntryKey(service: service, account: account))
             lock.unlock()
         }
+
+        func reset() {
+            lock.lock()
+            entries.removeAll()
+            lock.unlock()
+        }
     }
 
     fileprivate static let cache = KeyCache()
+
+    internal static func resetCacheForTesting() {
+        cache.reset()
+    }
 
     private final class Entitlements {
         private let lock = NSLock()

@@ -64,6 +64,9 @@ jobs:
       - name: Run static checks
         run: bash scripts/taugram-ci.sh check-static
 
+      - name: Run fork local-build tests
+        run: bash scripts/taugram-ci.sh check-local-tests
+
       - name: Preflight all Loom screens
         run: bash scripts/taugram-ci.sh check-loom
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-import argparse
 import fcntl
+import filecmp
 import hashlib
 import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,10 +17,12 @@ RELEASES = {
     "x86_64": ("darwin", "c2fee70250444e46c1106a27bddfef948d1e563eef431eaac05bb946b2f73d3a"),
 }
 ROOT = Path(__file__).resolve().parent.parent
-
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+UPSTREAM = ROOT / "submodules/telegram-ios"
+TELEGRAM_CORE = UPSTREAM / "submodules/TelegramCore"
+PACKAGE = TELEGRAM_CORE / "SyncCore"
+GENERATOR = PACKAGE / "generate-swiftpm.sh"
+OUTPUT_DIRECTORIES = (PACKAGE / "SwiftPMGenerated", TELEGRAM_CORE / "Sources/State/Core/SwiftPMGenerated")
+STATE = ROOT / ".build/lean-sync-core-generation"
 
 
 def lean_toolchain():
@@ -62,135 +65,125 @@ def lean_toolchain():
     return toolchain
 
 
-def output_roots(root):
-    core = root / "submodules/telegram-ios/submodules/TelegramCore"
-    return (
-        core / "SyncCore/SwiftPMGenerated",
-        core / "Sources/State/Core/SwiftPMGenerated",
-    )
+def digest(path):
+    if path.is_symlink():
+        return "link:" + os.readlink(path)
+    if not path.is_file():
+        return "missing"
+    hasher = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
 
 
-def inputs(root):
-    upstream = root / "submodules/telegram-ios"
-    core = upstream / "submodules/TelegramCore"
-    synccore = core / "SyncCore"
-    if not (synccore / "generate-swiftpm.sh").is_file():
-        raise RuntimeError("Lean SyncCore sources are missing; initialize the telegram-ios submodule")
-    paths = {
-        synccore / "generate-swiftpm.sh",
-        synccore / "BUILD",
-        upstream / "build-system/lean/lean_build.py",
-        upstream / "third-party/lean-runtime/runtime_lean_exports.txt",
-    }
-    for path in synccore.rglob("*"):
-        if not path.is_file():
-            continue
-        relative_parts = path.relative_to(synccore).parts
-        if ".swiftpm-work" in relative_parts or "SwiftPMGenerated" in relative_parts:
-            continue
-        paths.add(path)
+def tree_digests(directory, base):
     return {
-        "version": VERSION,
-        "machine": platform.machine(),
-        "preparation": digest(Path(__file__)),
-        "files": {str(path.relative_to(root)): digest(path) for path in sorted(paths)},
+        str(path.relative_to(base)): digest(path)
+        for path in sorted(directory.rglob("*"))
+        if path.is_symlink() or path.is_file()
     }
 
 
-def outputs(root):
+def package_digests():
+    listing = subprocess.run(
+        ["git", "-C", str(PACKAGE), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    names = sorted({os.fsdecode(name) for name in listing.split(b"\0") if name})
+    return {name: digest(PACKAGE / name) for name in names}
+
+
+def inputs(toolchain):
+    version = subprocess.run([str(toolchain / "bin/lean"), "--version"], capture_output=True, text=True, check=True).stdout.strip()
+    return {
+        "package": package_digests(),
+        "driver": tree_digests(UPSTREAM / "build-system/lean", UPSTREAM / "build-system/lean"),
+        "runtimeExports": digest(UPSTREAM / "third-party/lean-runtime/runtime_lean_exports.txt"),
+        "toolchain": str(toolchain),
+        "lean": version,
+        "preparation": digest(Path(__file__).resolve()),
+    }
+
+
+def outputs():
     result = {}
-    for directory in output_roots(root):
-        if not directory.is_dir():
-            continue
-        for path in sorted(directory.rglob("*")):
-            if path.is_file():
-                result[str(path.relative_to(root))] = digest(path)
+    for directory in OUTPUT_DIRECTORIES:
+        result.update(tree_digests(directory, TELEGRAM_CORE))
     return result
 
 
-def validate_outputs(root):
-    core = root / "submodules/telegram-ios/submodules/TelegramCore"
-    required = [
-        core / "SyncCore/SwiftPMGenerated/include/SyncCoreBindings.h",
-        core / "SyncCore/SwiftPMGenerated/src/SyncCoreBindings.c",
-        core / "Sources/State/Core/SwiftPMGenerated/SyncCoreBindings.swift",
-    ]
-    for path in required:
-        if not path.is_file() or path.stat().st_size == 0:
-            raise RuntimeError("Lean generator did not produce " + str(path.relative_to(root)))
+def recorded_inputs(toolchain):
+    try:
+        return inputs(toolchain)
+    except (OSError, subprocess.CalledProcessError):
+        return None
 
 
-def snapshot_output_stats(root):
-    stats = {}
-    for directory in output_roots(root):
-        if not directory.is_dir():
-            continue
+def keep_previous_outputs(previous):
+    for directory in OUTPUT_DIRECTORIES:
         for path in directory.rglob("*"):
-            if path.is_file():
-                st = path.stat()
-                stats[str(path.relative_to(root))] = (digest(path), st.st_atime_ns, st.st_mtime_ns)
-    return stats
+            if path.is_file() and not path.is_symlink():
+                kept = previous / path.relative_to(TELEGRAM_CORE)
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    os.link(path, kept)
+                except OSError:
+                    return
 
 
-def restore_unchanged_mtimes(root, previous_stats):
-    for directory in output_roots(root):
-        if not directory.is_dir():
+def restore_unchanged_outputs(previous):
+    for kept in previous.rglob("*"):
+        if not kept.is_file():
             continue
-        for path in directory.rglob("*"):
-            if not path.is_file():
-                continue
-            relative = str(path.relative_to(root))
-            previous = previous_stats.get(relative)
-            if previous is not None and digest(path) == previous[0]:
-                os.utime(path, ns=(previous[1], previous[2]))
+        path = TELEGRAM_CORE / kept.relative_to(previous)
+        if path.is_file() and not path.is_symlink() and filecmp.cmp(kept, path, shallow=False):
+            os.replace(kept, path)
 
 
-def prepare(root, check=False):
-    generator = root / "submodules/telegram-ios/submodules/TelegramCore/SyncCore/generate-swiftpm.sh"
-    state = root / ".build/lean-sync-core-generation"
-    lock_path = state / "lock"
-    if check and not lock_path.exists():
-        raise RuntimeError("LeanSyncCore generated sources have not been prepared; run python3 scripts/prepare-lean-sync-core.py")
-    if not check:
-        state.mkdir(parents=True, exist_ok=True)
-    with lock_path.open("r" if check else "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_SH if check else fcntl.LOCK_EX)
-        current_inputs = inputs(root)
-        stamp = state / "state.json"
+def prepare():
+    toolchain = lean_toolchain()
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        stamp = STATE / "state.json"
+        current_inputs = recorded_inputs(toolchain)
         try:
             saved = json.loads(stamp.read_text())
         except (OSError, ValueError):
             saved = {}
-        current_outputs = outputs(root)
-        if saved.get("inputs") == current_inputs and current_outputs and saved.get("outputs") == current_outputs:
-            validate_outputs(root)
-            print("LeanSyncCore generated sources are up to date.")
+        current_outputs = outputs()
+        if current_inputs is not None and current_outputs and saved.get("inputs") == current_inputs and saved.get("outputs") == current_outputs:
+            print("Lean sync core SwiftPM sources are up to date.")
             return
-        if check:
-            raise RuntimeError("LeanSyncCore generated sources are missing or stale; run python3 scripts/prepare-lean-sync-core.py")
-        previous_stats = snapshot_output_stats(root)
-        environment = dict(os.environ, LEAN_TOOLCHAIN=str(lean_toolchain()))
-        subprocess.run(["/bin/bash", str(generator)], env=environment, check=True)
-        validate_outputs(root)
-        if inputs(root) != current_inputs:
-            raise RuntimeError("LeanSyncCore generator inputs changed during generation; retry the build")
-        restore_unchanged_mtimes(root, previous_stats)
-        generated = outputs(root)
-        staged_stamp = state / "state.json.tmp"
-        staged_stamp.write_text(json.dumps({"inputs": current_inputs, "outputs": generated}, sort_keys=True) + "\n")
-        os.replace(staged_stamp, stamp)
+        stamp.unlink(missing_ok=True)
+        environment = dict(os.environ, LEAN_TOOLCHAIN=str(toolchain))
+        previous = STATE / "previous-outputs"
+        shutil.rmtree(previous, ignore_errors=True)
+        try:
+            keep_previous_outputs(previous)
+            subprocess.run(["/bin/bash", str(GENERATOR)], env=environment, check=True)
+            restore_unchanged_outputs(previous)
+        finally:
+            shutil.rmtree(previous, ignore_errors=True)
+        generated = outputs()
+        if current_inputs is None or not generated or recorded_inputs(toolchain) != current_inputs:
+            print("Lean sync core SwiftPM sources are generated but not stamped, so the next build generates them again.")
+            return
+        staged = STATE / "state.json.tmp"
+        staged.write_text(json.dumps({"inputs": current_inputs, "outputs": generated}, sort_keys=True) + "\n")
+        os.replace(staged, stamp)
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    prepare(ROOT, check=args.check)
+    try:
+        prepare()
+    except (OSError, subprocess.CalledProcessError) as error:
+        print("error: Lean sync core generation: " + str(error), file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
-        print("error: LeanSyncCore generation: " + str(error), file=sys.stderr)
-        sys.exit(1)
+    sys.exit(main())

@@ -21,7 +21,9 @@ public final class ApiEnvironment {
     public static var teamId: String {
         return "AF4N4AKWPQ"
     }
-
+    
+    
+    
     private static func hasMatchingTeamIdentifier(_ expected: String) -> Bool {
         var code: SecCode?
         guard SecCodeCopySelf(SecCSFlags(), &code) == errSecSuccess, let selfCode = code else {
@@ -40,7 +42,7 @@ public final class ApiEnvironment {
         return team == expected
     }
 
-    private static func isWritableDirectory(_ url: URL) -> Bool {
+    internal static func isWritableDirectory(_ url: URL) -> Bool {
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: url, withIntermediateDirectories: true, attributes: nil)
@@ -55,20 +57,38 @@ public final class ApiEnvironment {
         }
     }
 
-    private static let resolvedContainerRoot: (url: URL, isGroupContainer: Bool)? = {
-        let fm = FileManager.default
-        if hasMatchingTeamIdentifier(teamId),
-           let groupRoot = fm.containerURL(forSecurityApplicationGroupIdentifier: group),
-           isWritableDirectory(groupRoot.appendingPathComponent(prefix)) {
+    internal static func resolveContainerRoot(
+        hasMatchingTeam: Bool,
+        groupContainerURL: () -> URL?,
+        appSupportURL: () -> URL?,
+        isWritable: (URL) -> Bool,
+        bundleId: String,
+        prefix: String
+    ) -> (url: URL, isGroupContainer: Bool)? {
+        if hasMatchingTeam,
+           let groupRoot = groupContainerURL(),
+           isWritable(groupRoot.appendingPathComponent(prefix)) {
             return (groupRoot, true)
         }
-        if let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+        if let appSupport = appSupportURL() {
             let fallbackRoot = appSupport.appendingPathComponent(bundleId, isDirectory: true)
-            if isWritableDirectory(fallbackRoot.appendingPathComponent(prefix)) {
+            if isWritable(fallbackRoot.appendingPathComponent(prefix)) {
                 return (fallbackRoot, false)
             }
         }
         return nil
+    }
+
+    private static let resolvedContainerRoot: (url: URL, isGroupContainer: Bool)? = {
+        let fm = FileManager.default
+        return resolveContainerRoot(
+            hasMatchingTeam: hasMatchingTeamIdentifier(teamId),
+            groupContainerURL: { fm.containerURL(forSecurityApplicationGroupIdentifier: group) },
+            appSupportURL: { fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first },
+            isWritable: isWritableDirectory,
+            bundleId: bundleId,
+            prefix: prefix
+        )
     }()
 
     public static var containerURL: URL? {

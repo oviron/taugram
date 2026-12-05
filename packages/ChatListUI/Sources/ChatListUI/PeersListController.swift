@@ -1530,11 +1530,15 @@ public class PeerListContainerView : Control {
     }
     
     private func usesInlineBackButton(_ state: PeerListState) -> Bool {
-        guard state.splitState != .minimisize, !state.mode.isFullForum else {
+        guard state.splitState != .minimisize else {
             return false
         }
         let hasLeftSidebar = state.filterData.sidebar && !state.filterData.isEmpty
-        return state.mode.isCommunity || (!hasLeftSidebar && state.splitState != .single)
+        return !hasLeftSidebar && (state.mode.isCommunity || state.mode.isFullForum || state.splitState != .single)
+    }
+
+    private var headerWindowControlsInset: CGFloat {
+        arguments?.getController()?.navigationController?.navigationBarLeftPosition ?? windowButtonsInset
     }
 
     private var searchRowY: CGFloat {
@@ -1556,7 +1560,9 @@ public class PeerListContainerView : Control {
             return NSMakeRect(floorToScreenPixels(backingScaleFactor, (size.width - buttonSize) / 2), 30, buttonSize, buttonSize)
         }
 
-        return NSMakeRect(edge, usesInlineBackButton(state) ? searchRowY : 10, buttonSize, buttonSize)
+        let inline = usesInlineBackButton(state)
+        let leading = state.mode.isFullForum && !inline ? headerWindowControlsInset + edge : edge
+        return NSMakeRect(leading, inline ? searchRowY : 10, buttonSize, buttonSize)
     }
 
     public func updateLayout(_ size: NSSize, transition: ContainedViewLayoutTransition) {
@@ -1620,7 +1626,7 @@ public class PeerListContainerView : Control {
         let backFrame = backRect(size: size)
         let inlineControlGap: CGFloat = 10
         let searchLeading: CGFloat = inlineBackButton ? backFrame.maxX + inlineControlGap : edge
-        var searchTrailing: CGFloat = inlineCommunityOptions ? 14 + componentSize.width + inlineControlGap : edge
+        var searchTrailing = inlineCommunityOptions ? 14 + componentSize.width + inlineControlGap : edge
         if let view = openAppsButton?.view, let placement = openAppsPlacement {
             transition.updateFrame(view: view, frame: placement.frame)
             transition.updateAlpha(view: view, alpha: placement.inTitleRow ? progress : 1)
@@ -1661,6 +1667,8 @@ public class PeerListContainerView : Control {
 
         if let view = forumTitle {
             transition.updateFrame(view: view, frame: CGRect(origin: .zero, size: NSMakeSize(size.width, 50)))
+            let titleSideInset = inlineBackButton ? max(48, headerWindowControlsInset + 10) : max(48, headerWindowControlsInset + 10, backFrame.maxX + 8)
+            view.setTitleSideInset(displaysFullForumHeader ? titleSideInset : nil)
             transition.updateAlpha(view: view, alpha: 1 - progress)
         }
         
