@@ -352,9 +352,7 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
         content.userInfo = notification.userInfo ?? [:]
         let soundSettings = self.soundSettings
         
-        guard let containerUrl = ApiEnvironment.legacyContainerURL?.path else {
-            return
-        }
+        let containerUrl = ApiEnvironment.containerURL?.path
         
         if let soundName = notification.soundName {
             if soundName == "default" {
@@ -363,7 +361,7 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
                 if let soundSettings = soundSettings {
                     switch soundSettings {
                     case .enabled:
-                        if soundName.hasPrefix(containerUrl) {
+                        if let containerUrl = containerUrl, soundName.hasPrefix(containerUrl) {
                             content.sound = nil
                             appDelegate?.playSound(soundName)
                         } else {
