@@ -48,6 +48,7 @@ public struct ChatHistoryModelHooks {
     public let replyChatListText: (Account, Message, Bool, EngineMessageReplyInnerSubject?) -> NSAttributedString
     public let normalizeLanguageCode: (String) -> String
     public let detectLanguage: (String) -> String?
+    public let translateText: (String, String?, String) -> Signal<(String, [MessageTextEntity])?, NoError>
 
     public static func defaultNormalizeLanguageCode(_ code: String) -> String {
         if code == "zh-CN" || code == "zh-TW" {
@@ -79,7 +80,8 @@ public struct ChatHistoryModelHooks {
                 messageReplyQuoteText: @escaping (EngineMessageReplyQuote) -> (text: String, entities: [MessageTextEntity]) = { ($0.text, $0.entities) },
                 replyChatListText: @escaping (Account, Message, Bool, EngineMessageReplyInnerSubject?) -> NSAttributedString = { _, message, _, _ in NSAttributedString(string: message.text) },
                 normalizeLanguageCode: @escaping (String) -> String = ChatHistoryModelHooks.defaultNormalizeLanguageCode,
-                detectLanguage: @escaping (String) -> String? = { _ in nil }) {
+                detectLanguage: @escaping (String) -> String? = { _ in nil },
+                translateText: @escaping (String, String?, String) -> Signal<(String, [MessageTextEntity])?, NoError> = { _, _, _ in .single(nil) }) {
         self.applyMessageEntities = applyMessageEntities
         self.showAboutCocoonModal = showAboutCocoonModal
         self.getChatInterfaceTempState = getChatInterfaceTempState
@@ -97,6 +99,7 @@ public struct ChatHistoryModelHooks {
         self.replyChatListText = replyChatListText
         self.normalizeLanguageCode = normalizeLanguageCode
         self.detectLanguage = detectLanguage
+        self.translateText = translateText
     }
 
     static func resolveNormalizeLanguageCode(_ code: String) -> String {

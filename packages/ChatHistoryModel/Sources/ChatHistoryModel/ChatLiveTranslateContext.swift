@@ -1094,11 +1094,6 @@ private func tauTranslateText(context: any AccountContextProtocol, text: String,
     guard TauCoreSettings.shared.usesGoogleTranslation else {
         return context.engine.messages.translate(text: text, toLang: to, entities: [], tone: tone)
     }
-    return Translate.translateText(text: text, from: from.isEmpty ? nil : from, to: to)
-    |> map { value -> (String, [MessageTextEntity])? in
-        return (value.result, [])
-    }
-    |> `catch` { _ -> Signal<(String, [MessageTextEntity])?, TranslationError> in
-        return .single(nil)
-    }
+    return ChatHistoryModelHooks.shared.translateText(text, from.isEmpty ? nil : from, to)
+    |> castError(TranslationError.self)
 }
