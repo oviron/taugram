@@ -48,8 +48,19 @@ state data = [
     "showSelfDestructingOnMac": false,
     "viewOnceWithoutMarking": false,
     "viewOnceInSecretChats": false,
-    "coreDangerousFeaturesAllowed": false
+    "coreDangerousFeaturesAllowed": false,
+    "updateEnabled": false,
+    "updateRelease": false,
+    "updateAuto": true,
+    "updatePhase": "idle",
+    "updateCurrent": "",
+    "updateLatest": ""
 ] from taugram.settings()
+
+func updateStatusText() = data.updatePhase == "checking" ? l10n("Tau.Settings.UpdatesChecking")
+    : data.updatePhase == "installing" ? l10n("Tau.Settings.UpdatesInstalling")
+    : data.updateLatest != "" ? data.updateLatest
+    : ""
 
 func iconTitle(id) = id == "classic" ? l10n("Tau.AppIcon.Classic")
     : id == "violet" ? l10n("Tau.AppIcon.Violet")
@@ -193,6 +204,22 @@ SettingsScreen {
             }
         }
         Footer(text: l10n("Tau.Settings.ChatsFooter"))
+        if data.updateEnabled {
+            SectionGap()
+            Header(text: l10n("Tau.Settings.Updates"))
+            Card {
+                if data.updateRelease {
+                    SwitchRow(title: l10n("Tau.Settings.UpdatesAuto"), on: data.updateAuto, id: "updateAuto")
+                    RowSeparator()
+                }
+                Row(id: "updateCheck") {
+                    RowTitle(text: l10n("Tau.Settings.UpdatesCheck"))
+                    Spacer()
+                    if updateStatusText() != "" { RowValue(text: updateStatusText()) }
+                }.onTap { taugram.action("updateCheck") }
+            }
+            Footer(text: l10n("Tau.Settings.UpdatesFooter", data.updateCurrent))
+        }
         SectionGap()
         Header(text: l10n("Tau.Settings.Network"))
         Card {

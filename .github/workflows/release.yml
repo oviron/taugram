@@ -40,13 +40,18 @@ on:
         required: false
         default: false
         type: boolean
+      release_tag:
+        description: Release tag, e.g. v13.4.0-283670-r3 (default v<version>-<build>)
+        required: false
+        default: ''
+        type: string
   push:
     tags:
       - 'v*'
 
 concurrency:
-  group: release-${{ inputs.target_ref || github.ref_name }}-${{ inputs.configuration || 'Beta' }}-${{ inputs.archs || 'arm64' }}
-  cancel-in-progress: true
+  group: release-${{ inputs.target_ref || github.ref_name }}-${{ inputs.configuration || 'Beta' }}-${{ inputs.archs || 'arm64' }}-${{ (startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true) && 'publish' || 'build' }}
+  cancel-in-progress: ${{ !(startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true) }}
 
 env:
   CI: "true"
@@ -58,6 +63,9 @@ jobs:
     name: Release (${{ inputs.configuration || 'Beta' }}, ${{ inputs.archs || 'arm64' }}, ${{ inputs.runner || 'macos-26' }})
     runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","macOS","ARM64"]') || fromJSON('"macos-26"') }}
     timeout-minutes: 180
+    concurrency:
+      group: release-publish-${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || (inputs.publish_release == true && inputs.release_tag) || github.run_id }}
+      cancel-in-progress: false
     env:
       BUILD_CONFIGURATION: ${{ inputs.configuration || 'Beta' }}
       TARGET_ARCHS: ${{ inputs.archs || 'arm64' }}
@@ -333,19 +341,59 @@ jobs:
           path: ~/.telegram-ci-cache/ci/SourcePackages
           key: spm-${{ runner.os }}-${{ hashFiles('Telegram-Mac.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'packages/TauSpeechEngine/Package.swift', 'packages/TauSpeechEngine/Package.resolved') }}
 
-      - name: Sign, verify, and package DMG
+      - name: Resolve release tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          PUBLISH: ${{ (startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true) && '1' || '0' }}
+        run: |
+          APP=".ci-output/Taugram.app"
+          VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
+          BUILD="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "$PUBLISH" = "1" ]; then
+            echo "Publishing from workflow_dispatch needs release_tag" >&2
+            exit 1
+          else
+            TAG="v${VERSION}-${BUILD}"
+          fi
+          if ! [[ "$TAG" =~ ^v${VERSION//./\\.}-${BUILD}(-r[0-9]+)?$ ]]; then
+            echo "Release tag $TAG does not match the app version ${VERSION} (${BUILD})" >&2
+            exit 1
+          fi
+          if [ "$PUBLISH" = "1" ]; then
+            /usr/libexec/PlistBuddy -c "Delete :TaugramReleaseTag" "$APP/Contents/Info.plist" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :TaugramReleaseTag string $TAG" "$APP/Contents/Info.plist"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+
+      - name: Sign, verify, and package DMG and ZIP
         id: package
         run: |
           APP=".ci-output/Taugram.app"
           bash scripts/taugram-ci.sh sign-app "$APP"
           bash scripts/taugram-ci.sh verify-app "$APP" "$TARGET_ARCHS"
           bash scripts/taugram-ci.sh package-dmg "$APP" ".ci-output" "${{ steps.cache-keys.outputs.arch }}"
+          NAME="Taugram-${{ steps.tag.outputs.version }}-${{ steps.tag.outputs.build }}-${{ steps.cache-keys.outputs.arch }}"
+          rm -f ".ci-output/${NAME}.zip"
+          /usr/bin/ditto -c -k --keepParent "$APP" ".ci-output/${NAME}.zip"
+          CHECK="$(mktemp -d)"
+          /usr/bin/ditto -x -k ".ci-output/${NAME}.zip" "$CHECK"
+          /usr/bin/codesign --verify --deep --strict "$CHECK/Taugram.app"
+          rm -rf "$CHECK"
 
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.package.outputs.name }}
-          path: .ci-output/${{ steps.package.outputs.name }}.dmg
+          path: |
+            .ci-output/${{ steps.package.outputs.name }}.dmg
+            .ci-output/${{ steps.package.outputs.name }}.zip
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
@@ -354,22 +402,45 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
         env:
           GH_TOKEN: ${{ github.token }}
+          TAUGRAM_UPDATE_SIGNING_KEY: ${{ secrets.TAUGRAM_UPDATE_SIGNING_KEY }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
+          BUILD: ${{ steps.tag.outputs.build }}
+          NAME: ${{ steps.package.outputs.name }}
         run: |
-          APP=".ci-output/Taugram.app"
-          NAME="${{ steps.package.outputs.name }}"
-          DMG=".ci-output/${NAME}.dmg"
-          VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
-          BUILD="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")"
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            TAG="v${VERSION}-${BUILD}"
-          fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$DMG" --clobber
-          else
-            gh release create "$TAG" "$DMG" --title "Taugram ${VERSION} (${BUILD})" --generate-notes
-          fi
+          OUT=".ci-output"
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$OUT/previous" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" "$OUT/published"
+            mkdir -p "$OUT/previous" "$OUT/published"
+            EXISTS=0
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              EXISTS=1
+              ASSET_NAMES="$(gh release view "$TAG" --json assets -q '.assets[].name')"
+              if printf '%s\n' "$ASSET_NAMES" | grep -qx SHA256SUMS; then
+                gh release download "$TAG" -p SHA256SUMS -p SHA256SUMS.sig -D "$OUT/previous"
+              fi
+            fi
+            EXPECTED_KEY="$(sed -n 's/.*public static let publicKey = "\(.*\)".*/\1/p' packages/ApiCredentials/Sources/ApiCredentials/TaugramRelease.swift)"
+            TAUGRAM_UPDATE_PUBLIC_KEY="$EXPECTED_KEY" xcrun swift buildbox/taugram-sign-sums.swift "$OUT" "${NAME}.dmg" "${NAME}.zip"
+            if [ "$EXISTS" = "1" ]; then
+              gh release upload "$TAG" "$OUT/${NAME}.dmg" "$OUT/${NAME}.zip" --clobber
+              gh release upload "$TAG" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" --clobber
+            else
+              REVISION="${TAG#v${VERSION}-${BUILD}}"
+              REVISION="${REVISION#-}"
+              gh release create "$TAG" "$OUT/${NAME}.dmg" "$OUT/${NAME}.zip" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" --title "Taugram ${VERSION} (${BUILD})${REVISION:+ ${REVISION}}" --generate-notes || continue
+            fi
+            sleep $((RANDOM % 20 + 10))
+            gh release download "$TAG" -p SHA256SUMS -D "$OUT/published" || continue
+            if grep -qF "$(grep -F "  ${NAME}.zip" "$OUT/SHA256SUMS")" "$OUT/published/SHA256SUMS" \
+              && grep -qF "$(grep -F "  ${NAME}.dmg" "$OUT/SHA256SUMS")" "$OUT/published/SHA256SUMS"; then
+              echo "Published $TAG with a signed SHA256SUMS"
+              exit 0
+            fi
+            echo "SHA256SUMS on $TAG was replaced by another job; merging again"
+          done
+          echo "Could not publish a consistent SHA256SUMS for $TAG" >&2
+          exit 1
 
       - name: Upload CI build logs and timings
         if: always()

@@ -150,6 +150,12 @@ enum L {
         static var settingsTranslator: String { Localization.translate(key: "Tau.Settings.Translator", hash: 0xb96bbf147fc4d0c1) }
         static var settingsTranslatorGoogle: String { Localization.translate(key: "Tau.Settings.TranslatorGoogle", hash: 0xfaad19d1ff4ac575) }
         static var settingsTranslatorTelegram: String { Localization.translate(key: "Tau.Settings.TranslatorTelegram", hash: 0xde0171e850e29f18) }
+        static var settingsUpdates: String { Localization.translate(key: "Tau.Settings.Updates", hash: 0xa7ddce2c32c128d8) }
+        static var settingsUpdatesAuto: String { Localization.translate(key: "Tau.Settings.UpdatesAuto", hash: 0x34208aaf292ce1d1) }
+        static var settingsUpdatesCheck: String { Localization.translate(key: "Tau.Settings.UpdatesCheck", hash: 0x9bc0abb3fbf8cf10) }
+        static var settingsUpdatesChecking: String { Localization.translate(key: "Tau.Settings.UpdatesChecking", hash: 0xfaa6dd94220e12ac) }
+        static func settingsUpdatesFooter(_ p1: String) -> String { Localization.translate(key: "Tau.Settings.UpdatesFooter", hash: 0x8dc55f052357d701, [p1]) }
+        static var settingsUpdatesInstalling: String { Localization.translate(key: "Tau.Settings.UpdatesInstalling", hash: 0x5636b26a33674272) }
         static var settingsViewOnceSecret: String { Localization.translate(key: "Tau.Settings.ViewOnceSecret", hash: 0x9be9344190a648d9) }
         static var settingsViewOnceUnseen: String { Localization.translate(key: "Tau.Settings.ViewOnceUnseen", hash: 0xd8ed4a79392018af) }
         static var speechModelsDeleteModel: String { Localization.translate(key: "Tau.SpeechModels.DeleteModel", hash: 0x859f68cfda746a98) }
@@ -194,5 +200,25 @@ enum L {
         static var themeEditorRemoveLastPoint: String { Localization.translate(key: "Tau.ThemeEditor.RemoveLastPoint", hash: 0x9c013cfc40625a17) }
         static func themeEditorReset(_ p1: String) -> String { Localization.translate(key: "Tau.ThemeEditor.Reset", hash: 0xe5ac53242bf27905, [p1]) }
         static var themeEditorTitle: String { Localization.translate(key: "Tau.ThemeEditor.Title", hash: 0x15ea9e86aad184e3) }
+        static func updateAvailableText(_ p1: String) -> String { Localization.translate(key: "Tau.Update.AvailableText", hash: 0x59049d80e328121b, [p1]) }
+        static func updateAvailableTitle(_ p1: String) -> String { Localization.translate(key: "Tau.Update.AvailableTitle", hash: 0x8a1c635a69561412, [p1]) }
+        static var updateCheckFailedText: String { Localization.translate(key: "Tau.Update.CheckFailedText", hash: 0x71ad655238e1ff56) }
+        static var updateCheckFailedTitle: String { Localization.translate(key: "Tau.Update.CheckFailedTitle", hash: 0x8c748877f538b971) }
+        static var updateInstall: String { Localization.translate(key: "Tau.Update.Install", hash: 0x5cccccb80ca30808) }
+        static var updateInstallFailedTitle: String { Localization.translate(key: "Tau.Update.InstallFailedTitle", hash: 0xf5c459e770141f9f) }
+        static var updateLater: String { Localization.translate(key: "Tau.Update.Later", hash: 0x458e939253fdfc8c) }
+        static var updateManualText: String { Localization.translate(key: "Tau.Update.ManualText", hash: 0xa3a4dc89c5dcbd16) }
+        static var updateOK: String { Localization.translate(key: "Tau.Update.OK", hash: 0x3e97285c7ea4035b) }
+        static var updateOpenPage: String { Localization.translate(key: "Tau.Update.OpenPage", hash: 0xad1f855cb647aa9e) }
+        static var updateReasonDiskImage: String { Localization.translate(key: "Tau.Update.ReasonDiskImage", hash: 0xe5a3b680fc07e0fb) }
+        static var updateReasonLocalBuild: String { Localization.translate(key: "Tau.Update.ReasonLocalBuild", hash: 0x5d64eb3934212d31) }
+        static var updateReasonNetwork: String { Localization.translate(key: "Tau.Update.ReasonNetwork", hash: 0xbefb9eccb4fd4f87) }
+        static var updateReasonNotWritable: String { Localization.translate(key: "Tau.Update.ReasonNotWritable", hash: 0x5f4ac595b073e7ed) }
+        static func updateReasonOther(_ p1: String) -> String { Localization.translate(key: "Tau.Update.ReasonOther", hash: 0xc4b7d7d49599bbcf, [p1]) }
+        static var updateReasonSystem: String { Localization.translate(key: "Tau.Update.ReasonSystem", hash: 0x0652f283ab43e862) }
+        static var updateReasonTranslocated: String { Localization.translate(key: "Tau.Update.ReasonTranslocated", hash: 0xdaded2b5deeb7f00) }
+        static var updateReasonVerification: String { Localization.translate(key: "Tau.Update.ReasonVerification", hash: 0x0a3eed786d8d7f48) }
+        static func updateUpToDateText(_ p1: String) -> String { Localization.translate(key: "Tau.Update.UpToDateText", hash: 0xb71b7f38968ab7ce, [p1]) }
+        static var updateUpToDateTitle: String { Localization.translate(key: "Tau.Update.UpToDateTitle", hash: 0x7b067ec7aabbdf6f) }
     }
 }
