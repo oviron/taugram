@@ -57,7 +57,7 @@ class LocalBuildTests(unittest.TestCase):
     def test_prepare_secrets_cases(self):
         repo = self.make_repo_copy()
         secrets = repo / "Telegram-Mac/secrets.xcconfig"
-        base_env = {k: v for k, v in os.environ.items() if k not in ("TELEGRAM_API_ID", "TELEGRAM_API_HASH", "REQUIRE_REAL_SECRETS")}
+        base_env = {k: v for k, v in os.environ.items() if k not in ("TELEGRAM_API_ID", "TELEGRAM_API_HASH", "REQUIRE_REAL_SECRETS") and not k.startswith("TAU_")}
 
         r1 = subprocess.run(
             ["bash", "scripts/taugram-ci.sh", "prepare-secrets"],
@@ -67,6 +67,28 @@ class LocalBuildTests(unittest.TestCase):
         )
         self.assertEqual(r1.returncode, 0, r1.stderr)
         self.assertEqual(secrets.read_text(), "TAU_API_ID = 12345\nTAU_API_HASH = 0123456789abcdef0123456789abcdef\n")
+
+        r_update = subprocess.run(
+            ["bash", "scripts/taugram-ci.sh", "prepare-secrets"],
+            cwd=repo,
+            env=dict(base_env, CI="true", TELEGRAM_API_ID="12345", TELEGRAM_API_HASH="0123456789abcdef0123456789abcdef",
+                     TAU_UPDATE_REPO="owner/repo", TAU_RELEASE_TAG="v13.4.0-283670-r4",
+                     TAU_UPDATE_PUBLIC_KEY="4aR8GHDObX5D4gQrHCd+0w8qsWkuxl//xImpf9iRV8A="),
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r_update.returncode, 0, r_update.stderr)
+        self.assertEqual(secrets.read_text(), "TAU_API_ID = 12345\nTAU_API_HASH = 0123456789abcdef0123456789abcdef\n"
+                         "TAU_UPDATE_REPO = owner/repo\nTAU_RELEASE_TAG = v13.4.0-283670-r4\n"
+                         "TAU_UPDATE_PUBLIC_KEY = 4aR8GHDObX5D4gQrHCd+0w8qsWkuxl/$()/$()xImpf9iRV8A=\n")
+
+        r_bad = subprocess.run(
+            ["bash", "scripts/taugram-ci.sh", "prepare-secrets"],
+            cwd=repo,
+            env=dict(base_env, CI="true", TELEGRAM_API_ID="12345", TELEGRAM_API_HASH="0123456789abcdef0123456789abcdef",
+                     TAU_UPDATE_REPO="owner/repo/extra"),
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(r_bad.returncode, 0)
 
         secrets.unlink()
         r2 = subprocess.run(

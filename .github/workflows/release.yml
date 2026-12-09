@@ -70,6 +70,8 @@ jobs:
       BUILD_CONFIGURATION: ${{ inputs.configuration || 'Beta' }}
       TARGET_ARCHS: ${{ inputs.archs || 'arm64' }}
       RUNNER_CHOICE: ${{ inputs.runner || 'macos-26' }}
+      TAU_UPDATE_REPO: ${{ github.repository }}
+      TAU_UPDATE_PUBLIC_KEY: 4aR8GHDObX5D4gQrHCd+0w8qsWkuxlWs/xImpf9iRV8=
 
     steps:
       - name: Configure git HTTPS rewrites for submodules
@@ -129,6 +131,29 @@ jobs:
 
       - name: Prepare submodules and flatc
         run: bash scripts/taugram-ci.sh prepare-submodules
+
+      - name: Resolve release tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          PUBLISH: ${{ (startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true) && '1' || '0' }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "$PUBLISH" = "1" ]; then
+            echo "Publishing from workflow_dispatch needs release_tag" >&2
+            exit 1
+          else
+            TAG=""
+          fi
+          if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^v[0-9]{1,9}(\.[0-9]{1,9}){0,3}-[0-9]{1,9}(-r[0-9]{1,9})?$ ]]; then
+            echo "Release tag $TAG is not v<version>-<build>[-rN]" >&2
+            exit 1
+          fi
+          echo "TAU_RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Configure API credentials and run static checks
         env:
@@ -341,34 +366,32 @@ jobs:
           path: ~/.telegram-ci-cache/ci/SourcePackages
           key: spm-${{ runner.os }}-${{ hashFiles('Telegram-Mac.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'packages/TauSpeechEngine/Package.swift', 'packages/TauSpeechEngine/Package.resolved') }}
 
-      - name: Resolve release tag
-        id: tag
+      - name: Check release metadata
+        id: meta
         env:
-          INPUT_TAG: ${{ inputs.release_tag }}
           PUBLISH: ${{ (startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true) && '1' || '0' }}
         run: |
           APP=".ci-output/Taugram.app"
-          VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
-          BUILD="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")"
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          elif [ -n "$INPUT_TAG" ]; then
-            TAG="$INPUT_TAG"
-          elif [ "$PUBLISH" = "1" ]; then
-            echo "Publishing from workflow_dispatch needs release_tag" >&2
-            exit 1
-          else
-            TAG="v${VERSION}-${BUILD}"
-          fi
-          if ! [[ "$TAG" =~ ^v${VERSION//./\\.}-${BUILD}(-r[0-9]+)?$ ]]; then
+          PLIST="$APP/Contents/Info.plist"
+          VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")"
+          BUILD="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")"
+          TAG="$TAU_RELEASE_TAG"
+          if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^v${VERSION//./\\.}-${BUILD}(-r[0-9]{1,9})?$ ]]; then
             echo "Release tag $TAG does not match the app version ${VERSION} (${BUILD})" >&2
             exit 1
           fi
-          if [ "$PUBLISH" = "1" ]; then
-            /usr/libexec/PlistBuddy -c "Delete :TaugramReleaseTag" "$APP/Contents/Info.plist" 2>/dev/null || true
-            /usr/libexec/PlistBuddy -c "Add :TaugramReleaseTag string $TAG" "$APP/Contents/Info.plist"
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          check() {
+            local actual
+            actual="$(/usr/libexec/PlistBuddy -c "Print :$1" "$PLIST" 2>/dev/null || true)"
+            if [ "$actual" != "$2" ]; then
+              echo "Info.plist $1 is '$actual', expected '$2'" >&2
+              exit 1
+            fi
+          }
+          check TauUpdateRepository "$TAU_UPDATE_REPO"
+          check TauUpdatePublicKey "$TAU_UPDATE_PUBLIC_KEY"
+          check TauReleaseTag "$TAG"
+          echo "tag=${TAG:-v${VERSION}-${BUILD}}" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
 
@@ -379,12 +402,16 @@ jobs:
           bash scripts/taugram-ci.sh sign-app "$APP"
           bash scripts/taugram-ci.sh verify-app "$APP" "$TARGET_ARCHS"
           bash scripts/taugram-ci.sh package-dmg "$APP" ".ci-output" "${{ steps.cache-keys.outputs.arch }}"
-          NAME="Taugram-${{ steps.tag.outputs.version }}-${{ steps.tag.outputs.build }}-${{ steps.cache-keys.outputs.arch }}"
+          NAME="Taugram-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.build }}-${{ steps.cache-keys.outputs.arch }}"
           rm -f ".ci-output/${NAME}.zip"
           /usr/bin/ditto -c -k --keepParent "$APP" ".ci-output/${NAME}.zip"
           CHECK="$(mktemp -d)"
           /usr/bin/ditto -x -k ".ci-output/${NAME}.zip" "$CHECK"
+          [ "$(ls -A "$CHECK")" = "Taugram.app" ]
           /usr/bin/codesign --verify --deep --strict "$CHECK/Taugram.app"
+          for key in TauUpdateRepository TauUpdatePublicKey TauReleaseTag; do
+            [ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$CHECK/Taugram.app/Contents/Info.plist" 2>/dev/null || true)" = "$(/usr/libexec/PlistBuddy -c "Print :$key" "$APP/Contents/Info.plist" 2>/dev/null || true)" ]
+          done
           rm -rf "$CHECK"
 
       - name: Upload DMG artifact
@@ -403,9 +430,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAUGRAM_UPDATE_SIGNING_KEY: ${{ secrets.TAUGRAM_UPDATE_SIGNING_KEY }}
-          TAG: ${{ steps.tag.outputs.tag }}
-          VERSION: ${{ steps.tag.outputs.version }}
-          BUILD: ${{ steps.tag.outputs.build }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD: ${{ steps.meta.outputs.build }}
           NAME: ${{ steps.package.outputs.name }}
         run: |
           OUT=".ci-output"
@@ -420,8 +447,7 @@ jobs:
                 gh release download "$TAG" -p SHA256SUMS -p SHA256SUMS.sig -D "$OUT/previous"
               fi
             fi
-            EXPECTED_KEY="$(sed -n 's/.*public static let publicKey = "\(.*\)".*/\1/p' packages/ApiCredentials/Sources/ApiCredentials/TaugramRelease.swift)"
-            TAUGRAM_UPDATE_PUBLIC_KEY="$EXPECTED_KEY" xcrun swift buildbox/taugram-sign-sums.swift "$OUT" "${NAME}.dmg" "${NAME}.zip"
+            TAUGRAM_UPDATE_PUBLIC_KEY="$TAU_UPDATE_PUBLIC_KEY" xcrun swift buildbox/taugram-sign-sums.swift "$OUT" "${NAME}.dmg" "${NAME}.zip"
             if [ "$EXISTS" = "1" ]; then
               gh release upload "$TAG" "$OUT/${NAME}.dmg" "$OUT/${NAME}.zip" --clobber
               gh release upload "$TAG" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" --clobber
@@ -431,9 +457,8 @@ jobs:
               gh release create "$TAG" "$OUT/${NAME}.dmg" "$OUT/${NAME}.zip" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" --title "Taugram ${VERSION} (${BUILD})${REVISION:+ ${REVISION}}" --generate-notes || continue
             fi
             sleep $((RANDOM % 20 + 10))
-            gh release download "$TAG" -p SHA256SUMS -D "$OUT/published" || continue
-            if grep -qF "$(grep -F "  ${NAME}.zip" "$OUT/SHA256SUMS")" "$OUT/published/SHA256SUMS" \
-              && grep -qF "$(grep -F "  ${NAME}.dmg" "$OUT/SHA256SUMS")" "$OUT/published/SHA256SUMS"; then
+            gh release download "$TAG" -p SHA256SUMS -p SHA256SUMS.sig -D "$OUT/published" || continue
+            if cmp -s "$OUT/SHA256SUMS" "$OUT/published/SHA256SUMS" && cmp -s "$OUT/SHA256SUMS.sig" "$OUT/published/SHA256SUMS.sig"; then
               echo "Published $TAG with a signed SHA256SUMS"
               exit 0
             fi

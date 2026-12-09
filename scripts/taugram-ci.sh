@@ -41,9 +41,38 @@ prepare_submodules() {
     fi
 }
 
+xcconfig_value() {
+    printf '%s' "$1" | sed 's|/|/$()|g'
+}
+
+append_update_settings() {
+    local repo="${TAU_UPDATE_REPO:-}" tag="${TAU_RELEASE_TAG:-}" key="${TAU_UPDATE_PUBLIC_KEY:-}"
+    if [ -z "$repo$tag$key" ]; then
+        return
+    fi
+    if [ -n "$repo" ] && ! [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]]; then
+        echo "error: TAU_UPDATE_REPO must be owner/repo" >&2
+        exit 1
+    fi
+    if [ -n "$tag" ] && ! [[ "$tag" =~ ^v[0-9]{1,9}(\.[0-9]{1,9}){0,3}-[0-9]{1,9}(-r[0-9]{1,9})?$ ]]; then
+        echo "error: TAU_RELEASE_TAG must be v<version>-<build>[-rN]" >&2
+        exit 1
+    fi
+    if [ -n "$key" ] && ! [[ "$key" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+        echo "error: TAU_UPDATE_PUBLIC_KEY must be a base64 Ed25519 public key" >&2
+        exit 1
+    fi
+    {
+        printf 'TAU_UPDATE_REPO = %s\n' "$repo"
+        printf 'TAU_RELEASE_TAG = %s\n' "$tag"
+        printf 'TAU_UPDATE_PUBLIC_KEY = %s\n' "$(xcconfig_value "$key")"
+    } >> Telegram-Mac/secrets.xcconfig
+}
+
 prepare_secrets() {
     if [ -n "${TELEGRAM_API_ID:-}" ] && [ -n "${TELEGRAM_API_HASH:-}" ]; then
         printf 'TAU_API_ID = %s\nTAU_API_HASH = %s\n' "$TELEGRAM_API_ID" "$TELEGRAM_API_HASH" > Telegram-Mac/secrets.xcconfig
+        append_update_settings
         return
     fi
     if [ "${CI:-false}" != "true" ] && [ -s Telegram-Mac/secrets.xcconfig ]; then
@@ -59,6 +88,7 @@ prepare_secrets() {
         echo "warning: TELEGRAM_API_ID / TELEGRAM_API_HASH are not set; writing compile-only placeholders to Telegram-Mac/secrets.xcconfig." >&2
     fi
     printf 'TAU_API_ID = 1\nTAU_API_HASH = 00000000000000000000000000000000\n' > Telegram-Mac/secrets.xcconfig
+    append_update_settings
 }
 
 check_static() {
