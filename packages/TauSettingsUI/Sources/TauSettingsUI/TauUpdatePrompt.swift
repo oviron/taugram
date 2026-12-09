@@ -6,9 +6,9 @@ import ApiCredentials
 public enum TauUpdatePrompt {
     public private(set) static var isEnabled = false
 
-    public static func start() {
+    public static func start(sparkle: Bool) {
         assert(Thread.isMainThread)
-        guard !isEnabled else {
+        guard !isEnabled, TauUpdater.isActive(sparkle: sparkle) else {
             return
         }
         isEnabled = true
@@ -18,8 +18,18 @@ public enum TauUpdatePrompt {
         TauUpdater.shared.start()
     }
 
+    public static func applicationWillTerminate() {
+        guard isEnabled else {
+            return
+        }
+        TauUpdater.shared.commitPendingSwap()
+    }
+
     public static func checkNow() {
         assert(Thread.isMainThread)
+        guard isEnabled else {
+            return
+        }
         TauUpdater.shared.check { result in
             switch result {
             case .upToDate:
@@ -48,7 +58,7 @@ public enum TauUpdatePrompt {
                 break
             }
         } else {
-            let reason = reasonText(state.isRelease ? .location(state.location) : .location(.notBundle))
+            let reason = reasonText(state.installBlocker ?? .location(.notBundle))
             let choice = show(title: title, text: reason + "\n\n" + L.tau.updateManualText, buttons: [L.tau.updateOpenPage, L.tau.updateLater])
             if choice == 0 {
                 NSWorkspace.shared.open(release.page)
@@ -80,6 +90,10 @@ public enum TauUpdatePrompt {
             return L.tau.updateReasonTranslocated
         case .location(.notWritable):
             return L.tau.updateReasonNotWritable
+        case .location(.sharedFolder):
+            return L.tau.updateReasonSharedFolder
+        case .untrusted:
+            return L.tau.updateReasonUnsigned
         case .location(.notBundle), .location(.ok):
             return L.tau.updateReasonLocalBuild
         case .unsupportedSystem:

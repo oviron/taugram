@@ -7,6 +7,9 @@ public enum Configuration : String {
     case source = "SOURCE"
     case apiId = "TauApiId"
     case apiHash = "TauApiHash"
+    case updateRepository = "TauUpdateRepository"
+    case releaseTag = "TauReleaseTag"
+    case updatePublicKey = "TauUpdatePublicKey"
 
     public static func value(for key: Configuration) -> String? {
         guard let value = Bundle.main.infoDictionary?[key.rawValue] as? String else {

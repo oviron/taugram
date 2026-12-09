@@ -334,9 +334,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         installInvalidFrameDetector()
         memoryPressureMonitor = MemoryPressureMonitor()
         #if !APP_STORE
-        if !appUpdatesEnabled {
-            TauUpdatePrompt.start()
-        }
+        TauUpdatePrompt.start(sparkle: appUpdatesEnabled) // Taugram
         #endif
         ImageDecodeClient.synchronousQueue.async {
             migrateWallpapersToEightBitChannels()
@@ -1820,6 +1818,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         if let menu = NSApp.mainMenu?.item(at: 0)?.submenu, let sparkleItem = menu.item(withTag: 1000) {
             menu.removeItem(sparkleItem)
         }
+        #else
+        if !appUpdatesEnabled, !TauUpdater.isActive(sparkle: appUpdatesEnabled), let menu = NSApp.mainMenu?.item(at: 0)?.submenu, let sparkleItem = menu.item(withTag: 1000) { // Taugram
+            menu.removeItem(sparkleItem)
+        }
         #endif
         installServicesMenu()
     }
@@ -2171,6 +2173,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     func applicationWillTerminate(_ notification: Notification) {
+        #if !APP_STORE
+        TauUpdatePrompt.applicationWillTerminate() // Taugram
+        #endif
         TelegramLoomPlugins.shutdown()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
         disarmCrashMarker()

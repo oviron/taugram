@@ -101,7 +101,7 @@ private struct SettingsScreenState: Equatable {
     var mcpLogCount: Int
     var coreDangerousFeaturesAllowed: Bool
     var canViewPeerId: Bool
-    var update: TauUpdateState
+    var update: TauUpdateState?
 }
 
 private func mcpStatusRecordValues(_ status: TauMCPServerStatus) -> (kind: String, port: Int, detail: String) {
@@ -182,15 +182,19 @@ private func settingsRecord(_ state: SettingsScreenState) -> Value {
     return .record(fields)
 }
 
-private func updaterRecord(_ update: TauUpdateState) -> [String: Value] {
-    let phase: String = update.installing ? "installing" : update.checking ? "checking" : "idle"
+private func updaterRecord(_ update: TauUpdateState?) -> [String: Value] {
+    guard let update = update else {
+        return ["updateEnabled": .bool(false)]
+    }
     var fields: [String: Value] = [:]
-    fields["updateEnabled"] = .bool(TauUpdatePrompt.isEnabled)
+    fields["updateEnabled"] = .bool(true)
     fields["updateRelease"] = .bool(update.isRelease)
     fields["updateAuto"] = .bool(update.auto)
-    fields["updatePhase"] = .string(phase)
+    fields["updateChecking"] = .bool(update.checking)
+    fields["updateInstalling"] = .bool(update.installing)
     fields["updateCurrent"] = .string(update.current)
     fields["updateLatest"] = .string(update.latest ?? "")
+    fields["updateRepository"] = .string(update.repository)
     return fields
 }
 
@@ -214,7 +218,8 @@ public func TauSettingsController(context: any AccountContextProtocol) -> ViewCo
             TauMCPServer.shared.status,
             TauMCPServer.shared.log |> map { $0.count }
         )
-        let signal = combineLatest(base, tauUpdaterStateSignal()) |> map { first, update -> SettingsScreenState in
+        let updates: Signal<TauUpdateState?, NoError> = TauUpdatePrompt.isEnabled ? tauUpdaterStateSignal() |> map(Optional.init) : .single(nil)
+        let signal = combineLatest(base, updates) |> map { first, update -> SettingsScreenState in
             let (values, canViewPeerId, _, mcpStatus, mcpLogCount) = first
             return SettingsScreenState(
                 values: values,
@@ -250,9 +255,13 @@ public func TauSettingsController(context: any AccountContextProtocol) -> ViewCo
                 TauAppIconManager.applyStored()
             }
         case "updateAuto":
-            TauUpdater.shared.setAuto(!TauUpdater.shared.state.auto)
+            if TauUpdatePrompt.isEnabled {
+                TauUpdater.shared.setAuto(!TauUpdater.shared.state.auto)
+            }
         case "updateCheck":
-            TauUpdatePrompt.checkNow()
+            if TauUpdatePrompt.isEnabled {
+                TauUpdatePrompt.checkNow()
+            }
         case "messageSeconds":
             TauSettings.shared.update { $0.withToggled(\.showMessageSeconds) }
         case "hideStories":

@@ -108,6 +108,12 @@
 	<string>${TAU_API_HASH}</string>
 	<key>TauApiId</key>
 	<string>${TAU_API_ID}</string>
+	<key>TauReleaseTag</key>
+	<string>${TAU_RELEASE_TAG}</string>
+	<key>TauUpdatePublicKey</key>
+	<string>${TAU_UPDATE_PUBLIC_KEY}</string>
+	<key>TauUpdateRepository</key>
+	<string>${TAU_UPDATE_REPO}</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>SFCompactRounded-Semibold.otf</string>

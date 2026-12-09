@@ -52,13 +52,15 @@ state data = [
     "updateEnabled": false,
     "updateRelease": false,
     "updateAuto": true,
-    "updatePhase": "idle",
+    "updateChecking": false,
+    "updateInstalling": false,
     "updateCurrent": "",
-    "updateLatest": ""
+    "updateLatest": "",
+    "updateRepository": ""
 ] from taugram.settings()
 
-func updateStatusText() = data.updatePhase == "checking" ? l10n("Tau.Settings.UpdatesChecking")
-    : data.updatePhase == "installing" ? l10n("Tau.Settings.UpdatesInstalling")
+func updateStatusText() = data.updateInstalling ? l10n("Tau.Settings.UpdatesInstalling")
+    : data.updateChecking ? l10n("Tau.Settings.UpdatesChecking")
     : data.updateLatest != "" ? data.updateLatest
     : ""
 
@@ -218,7 +220,7 @@ SettingsScreen {
                     if updateStatusText() != "" { RowValue(text: updateStatusText()) }
                 }.onTap { taugram.action("updateCheck") }
             }
-            Footer(text: l10n("Tau.Settings.UpdatesFooter", data.updateCurrent))
+            Footer(text: l10n("Tau.Settings.UpdatesFooter", data.updateCurrent, data.updateRepository))
         }
         SectionGap()
         Header(text: l10n("Tau.Settings.Network"))
