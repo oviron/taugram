@@ -60,28 +60,28 @@ public enum GroupCallSettingsLoomLibrary {
         case .unmuted?: muted = .bool(false)
         case nil: muted = .null
         }
-        return .record([
-            "ready": .bool(true),
-            "title": call.title.map { .string($0) } ?? .null,
-            "canManage": .bool(call.canManageCall),
-            "isStream": .bool(call.isStream),
-            "scheduledAt": call.scheduleTimestamp.map { .int(Int($0)) } ?? .null,
-            "peer": peer.map { .record(["isCreator": .bool($0.groupAccess.isCreator)]) } ?? .null,
-            "callPeer": state.peer.map { .record(["isChannel": .bool($0.isChannel), "isGigagroup": .bool($0.isGigagroup)]) } ?? .null,
-            "hasActiveVideo": .bool(!state.videoActive(.list).isEmpty),
-            "recordingStart": call.recordingStartTimestamp.map { .int(Int($0)) } ?? .null,
-            "timeOffset": .int(Int(timeOffset)),
-            "mutedByDefault": muted,
-            "messagesEnabled": call.messagesEnabled.map { .record(["canChange": .bool($0.canChange), "isEnabled": .bool($0.isEnabled)]) } ?? .null,
-            "joinAs": .string(String(joinAs.toInt64())),
-            "account": GroupCallDisplayAsLoomLibrary.peerRecord(accountPeer, subscribers: nil),
-            "peers": list.map { .list($0.map { GroupCallDisplayAsLoomLibrary.peerRecord($0.peer._asPeer(), subscribers: $0.subscribers) }) } ?? .null,
-            "mode": .string(mode(settings.mode)),
-            "shortcut": settings.pushToTalk.map { .string($0.string) } ?? .null,
-            "noise": .bool(settings.noiseSuppression),
-            "permission": permission.map { .bool($0) } ?? .null,
-            "credentials": credentials.map { .record(["keyLength": .int($0.streamKey.count), "revision": .int(revision)]) } ?? .null,
-        ])
+        var fields: [String: Value] = [:]
+        fields["ready"] = .bool(true)
+        fields["title"] = call.title.map { title -> Value in .string(title) } ?? Value.null
+        fields["canManage"] = .bool(call.canManageCall)
+        fields["isStream"] = .bool(call.isStream)
+        fields["scheduledAt"] = call.scheduleTimestamp.map { timestamp -> Value in .int(Int(timestamp)) } ?? Value.null
+        fields["peer"] = peer.map { peer -> Value in .record(["isCreator": .bool(peer.groupAccess.isCreator)]) } ?? Value.null
+        fields["callPeer"] = state.peer.map { peer -> Value in .record(["isChannel": .bool(peer.isChannel), "isGigagroup": .bool(peer.isGigagroup)]) } ?? Value.null
+        fields["hasActiveVideo"] = .bool(!state.videoActive(.list).isEmpty)
+        fields["recordingStart"] = call.recordingStartTimestamp.map { timestamp -> Value in .int(Int(timestamp)) } ?? Value.null
+        fields["timeOffset"] = .int(Int(timeOffset))
+        fields["mutedByDefault"] = muted
+        fields["messagesEnabled"] = call.messagesEnabled.map { value -> Value in .record(["canChange": .bool(value.canChange), "isEnabled": .bool(value.isEnabled)]) } ?? Value.null
+        fields["joinAs"] = .string(String(joinAs.toInt64()))
+        fields["account"] = GroupCallDisplayAsLoomLibrary.peerRecord(accountPeer, subscribers: nil)
+        fields["peers"] = list.map { peers -> Value in .list(peers.map { found -> Value in GroupCallDisplayAsLoomLibrary.peerRecord(found.peer._asPeer(), subscribers: found.subscribers) }) } ?? Value.null
+        fields["mode"] = .string(mode(settings.mode))
+        fields["shortcut"] = settings.pushToTalk.map { shortcut -> Value in .string(shortcut.string) } ?? Value.null
+        fields["noise"] = .bool(settings.noiseSuppression)
+        fields["permission"] = permission.map { value -> Value in .bool(value) } ?? Value.null
+        fields["credentials"] = credentials.map { value -> Value in .record(["keyLength": .int(value.streamKey.count), "revision": .int(revision)]) } ?? Value.null
+        return .record(fields)
     }
 
     public static func make(sharedContext: any SharedAccountContextProtocol, context: any AccountContextProtocol, callState: Signal<GroupCallUIState, NoError>, call: PresentationGroupCall, captions: CallCaptionsSession? = nil) -> (libraries: LoomLibraries, avatars: LoomPeerAvatars) {
