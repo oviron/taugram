@@ -15,10 +15,6 @@
 		5EFEE8DF189097D9118E068B /* SharedCore in Frameworks */ = {isa = PBXBuildFile; productRef = BCF7EB00F72E1C39D7CE69BA /* SharedCore */; };
 		0B787DAAFD4917764E314DC4 /* SharedCore in Frameworks */ = {isa = PBXBuildFile; productRef = 50A9F4F6C4D604961D7B4B92 /* SharedCore */; };
 		C21D16A00100000000000001 /* OnDeviceSpeech in Frameworks */ = {isa = PBXBuildFile; productRef = C21D16A00100000000000002 /* OnDeviceSpeech */; };
-		97EA0642AC77860F23DE73A8 /* LocalAgent in Frameworks */ = {isa = PBXBuildFile; productRef = 72E3134846D7B74BE912DE59 /* LocalAgent */; };
-		845F0CE362B49F971FD50B86 /* AIAssistantUI in Frameworks */ = {isa = PBXBuildFile; productRef = 337B8F898B89579A4DB315C4 /* AIAssistantUI */; };
-		2A390AFA8E0D523EDB2E6319 /* AgentScripting.swift in Sources */ = {isa = PBXBuildFile; fileRef = F343E34DDD8D6F666FD8EEA8 /* AgentScripting.swift */; };
-		6F8DA2D846E96CEBED63EB62 /* LocalAgentHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B04BB44A47007D52799F477 /* LocalAgentHooksInstall.swift */; };
 		179E9277EEDF6EE57D278A28 /* MTProtoRustEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 65444FEC9F6C1C634AC14116 /* MTProtoRustEngine */; };
 		02885965B606813DF37313B7 /* ArchiveUtils in Frameworks */ = {isa = PBXBuildFile; productRef = A8854B9690865C40BA969030 /* ArchiveUtils */; };
 		0291F8824BCE2A8F6B8D7739 /* SystemPermissions in Frameworks */ = {isa = PBXBuildFile; productRef = 6FC2E064A454A0792B1779A4 /* SystemPermissions */; };
@@ -965,10 +961,6 @@
 		D3981A001344283544000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = packages/PasscodeUI/Sources/PasscodeUI/DeviceKeyRecovery.swift; sourceTree = SOURCE_ROOT; };
 		034E633B44698C8E570D4232 /* SharedCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SharedCore; path = packages/SharedCore; sourceTree = "<group>"; };
 		C21D16A00100000000000003 /* OnDeviceSpeech */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OnDeviceSpeech; path = packages/OnDeviceSpeech; sourceTree = "<group>"; };
-		43165C1C9716E3F7453CD00B /* LocalAgent */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LocalAgent; path = packages/LocalAgent; sourceTree = "<group>"; };
-		5228676EF97EF9D093A0894B /* AIAssistantUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AIAssistantUI; path = packages/AIAssistantUI; sourceTree = "<group>"; };
-		F343E34DDD8D6F666FD8EEA8 /* AgentScripting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentScripting.swift; sourceTree = "<group>"; };
-		4B04BB44A47007D52799F477 /* LocalAgentHooksInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAgentHooksInstall.swift; sourceTree = "<group>"; };
 		FD784E303A88B94212763B13 /* MTProtoRustEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MTProtoRustEngine; path = "submodules/telegram-ios/submodules/MTProtoRustEngine"; sourceTree = "<group>"; };
 		00AE230B300112A4002DAD5B /* menu_article.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_article.tgs; sourceTree = "<group>"; };
 		6DF2B389CBB80EB29FD391E4 /* menu_message.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_message.tgs; sourceTree = "<group>"; };
@@ -2058,8 +2050,6 @@
 				E3D1A0C02F1A4B6D000E0003 /* EmojiData in Frameworks */,
 				16F1100B607348D388FCDFD8 /* ModelPreviewUI in Frameworks */,
 				C21D16A00100000000000001 /* OnDeviceSpeech in Frameworks */,
-				97EA0642AC77860F23DE73A8 /* LocalAgent in Frameworks */,
-				845F0CE362B49F971FD50B86 /* AIAssistantUI in Frameworks */,
 				5105D43394A54BCB8773E53C /* QrStudioUI in Frameworks */,
 				CDD79D2994CF4729A411C9B0 /* NewsUI in Frameworks */,
 				A1A11A1A0000000000000001 /* AppAnalytics in Frameworks */,
@@ -2795,8 +2785,6 @@
 				1D2758CA5D3E40D18EF56416 /* ModelPreviewUI */,
 				6304BDB31C331129ABC2B7C4 /* AudioDecodeXPC */,
 				C21D16A00100000000000003 /* OnDeviceSpeech */,
-				43165C1C9716E3F7453CD00B /* LocalAgent */,
-				5228676EF97EF9D093A0894B /* AIAssistantUI */,
 				3735CDD1DC42418CBDF358F5 /* QrStudioUI */,
 				F8E0981226904E24BA172FF8 /* NewsUI */,
 				A1A11A1A0000000000000002 /* AppAnalytics */,
@@ -3455,7 +3443,6 @@
 				2FC2D8BD384931105E40BD4A /* LoomParityLab.swift */,
 				E5A1B2C3D4E5F60718293A04 /* OfflineAccountSeed.swift */,
 				E5A1B2C3D4E5F60718293A06 /* LaunchTimeline.swift */,
-				F343E34DDD8D6F666FD8EEA8 /* AgentScripting.swift */,
 				C24949131E5B763F00D7ED5D /* ApplicationContext.swift */,
 				C2303E891D9A76D800098E12 /* MainViewController.swift */,
 				A18524B4FE5ADD178018D610 /* MMMenuItem.swift */,
@@ -3518,7 +3505,6 @@
 				9A364BF3E2BFDAAD628EB2B1 /* EntertainmentUIHooksInstall.swift */,
 				02F9DF469350C395CCC5F2E1 /* FilePanelsHooksInstall.swift */,
 				20848BED47AF8C1004C84493 /* GalleryUIHooksInstall.swift */,
-				4B04BB44A47007D52799F477 /* LocalAgentHooksInstall.swift */,
 				F874BAB37ABFDFA5C1430CF3 /* GroupCallHooksInstall.swift */,
 				A1CC80D01275FAA7FCDE0488 /* GroupCallScreenUIHooksInstall.swift */,
 				85D7BB2C3B124A0F863F1660 /* InputDataUIHooksInstall.swift */,
@@ -3954,8 +3940,6 @@
 				E3D1A0C02F1A4B6D000E0002 /* EmojiData */,
 				3C1C40DF9D334FE5B164BF65 /* ModelPreviewUI */,
 				C21D16A00100000000000002 /* OnDeviceSpeech */,
-				72E3134846D7B74BE912DE59 /* LocalAgent */,
-				337B8F898B89579A4DB315C4 /* AIAssistantUI */,
 				019B2BAFB79C48F1A4A5666E /* QrStudioUI */,
 				0CE0935947C44FDC8D1C5C6D /* NewsUI */,
 				A1A11A1A0000000000000003 /* AppAnalytics */,
@@ -5044,8 +5028,6 @@
 			files = (
 				E3EADDEC0A52A07998191E2D /* Strings+Telegram.swift in Sources */,
 				4E29D9BCA23EC764A8C52357 /* WidgetEngineInstall.swift in Sources */,
-				2A390AFA8E0D523EDB2E6319 /* AgentScripting.swift in Sources */,
-				6F8DA2D846E96CEBED63EB62 /* LocalAgentHooksInstall.swift in Sources */,
 				4B9679F90FE2EF0F0FD21C7A /* PasscodeUIHooksInstall.swift in Sources */,
 				E568F0911A11424B5B985A64 /* AccountManagerSetup.swift in Sources */,
 				55E96F0E2B7226118561B014 /* DatabaseKeyRotation.swift in Sources */,
@@ -7272,14 +7254,6 @@
 		50A9F4F6C4D604961D7B4B92 /* SharedCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SharedCore;
-		};
-		72E3134846D7B74BE912DE59 /* LocalAgent */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = LocalAgent;
-		};
-		337B8F898B89579A4DB315C4 /* AIAssistantUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = AIAssistantUI;
 		};
 		65444FEC9F6C1C634AC14116 /* MTProtoRustEngine */ = {
 			isa = XCSwiftPackageProductDependency;

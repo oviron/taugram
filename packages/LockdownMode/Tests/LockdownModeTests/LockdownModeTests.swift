@@ -30,7 +30,6 @@ final class LockdownModeTests: XCTestCase {
             .advancedWebFeatures: .never,
             .rareImageFormats: .never,
             .destructiveActions: .ask,
-            .assistant: .ask,
         ]
         XCTAssertEqual(Set(expected.keys), Set(LockdownMode.Category.allCases))
         withDefaults { _ in

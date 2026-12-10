@@ -69,8 +69,8 @@ class RunnerSupportTests(unittest.TestCase):
             stored = json.loads((output / "diagnostics.json").read_text())
         self.assertFalse(result["passed"])
         self.assertEqual(stored, result)
-        self.assertEqual(len(commands), 37)
-        self.assertEqual([value["exit_code"] for value in result["checks"]], [7] + [9] * 36)
+        self.assertEqual(len(commands), 36)
+        self.assertEqual([value["exit_code"] for value in result["checks"]], [7] + [9] * 35)
 
     def test_round_four_preview_and_terminal_transitions_are_required(self):
         commands = []
@@ -103,7 +103,7 @@ class RunnerSupportTests(unittest.TestCase):
             support.diagnostics(Path("/repo"), Path(directory), run=run)
         self.assertIn("--build-system", commands[0])
         self.assertEqual(commands[0][commands[0].index("--build-system") + 1], "native")
-        for name in ("test_phase1_scope.py", "run-assistant.py", "test_native_fault.py", "run-input.py", "media-decoded-buffer/run.py", "run-webm-pixels.py"):
+        for name in ("test_phase1_scope.py", "test_native_fault.py", "run-input.py", "media-decoded-buffer/run.py", "run-webm-pixels.py"):
             self.assertTrue(any(any(part.endswith("/" + name) for part in command) for command in commands), name)
 
     def test_avatar_export_and_waveform_regressions_are_required(self):

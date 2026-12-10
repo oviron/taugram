@@ -30,7 +30,6 @@ public enum LockdownMode {
         case advancedWebFeatures
         case rareImageFormats
         case destructiveActions
-        case assistant
 
         public var supportedRules: [Rule] {
             switch self {

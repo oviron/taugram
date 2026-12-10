@@ -45,7 +45,6 @@
     "WebAppUITests": ["rnoise"]
   },
   "undeclared": {
-    "AIAssistantUITests": ["ChatModeTypes", "LocalAgent", "LoomUI"],
     "AgentAccessibilityTests": ["Localization"],
     "AlertsUITests": ["ColorPalette", "LoomUI", "TGUIKit", "TelegramTheme"],
     "AuthUITests": ["PhoneInputUI"],
@@ -61,7 +60,6 @@
     "ImageDecodeXPCTests": ["ImageDecodeNative"],
     "InputDataUITests": ["LoomCore", "LoomUI"],
     "InstantPageUITests": ["TelegramTheme"],
-    "LocalAgentTests": ["DocumentXPC", "LockdownMode"],
     "Localization": ["SwiftSignalKit"],
     "LoomPluginsTests": ["LoomCompiler", "LoomCompilerXPC", "LoomCore", "LoomStore", "LoomTelegramAPI", "LoomUI"],
     "LoomTelegramAPITests": ["LoomCore"],
@@ -127,7 +125,6 @@
   "duplicate": {},
   "cycle": {},
   "edges": {
-    "AIAssistantUI": ["AlertsUI", "AvatarUI", "ChatModeTypes", "DiceCache", "DocumentXPC", "HTMLBubbles", "InlineStickerLayer", "InputDataUI", "LocalAgent", "LocalAnimations", "LockdownMode", "LoomAssetClient", "LoomCore", "LoomTelegram", "LoomUI", "LoomWidgets", "NeuralActivityUI", "SharedCore", "ShortPeerRow", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "AboutFeatureUI": ["AppAnalytics", "InputDataUI", "LocalAnimations", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "AccountResetSupport": ["SharedCore"],
     "AddTonBalanceUI": ["InputDataUI", "LoomCore", "SharedCore", "TelegramUtils"],
@@ -211,7 +208,6 @@
     "InstantPageUI": ["AlertsUI", "AudioPlayerCore", "ChatModeTypes", "DocumentXPC", "InlineStickerLayer", "InputDataUI", "LockdownMode", "LoomCore", "LoomTelegram", "LoomUI", "MessageTextUtils", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaUtils", "TelegramTheme", "TelegramUtils"],
     "InviteLinksUI": ["AppAnalytics", "FilePanels", "InputDataUI", "LoomCore", "LoomTelegram", "LoomUI", "QRCodeUtils", "SharedCore", "ShortPeerRow", "TelegramContext", "TelegramMedia", "TelegramTheme", "TelegramUtils"],
     "LiveCaptionsCore": ["TinyASR"],
-    "LocalAgent": ["AgentAccessibility", "DocumentXPC", "HiddenChats", "LockdownMode", "LoomAssetWire", "SharedCore", "TelegramContext", "TelegramLinks"],
     "LocalAnimations": ["SharedCore", "TelegramContext", "TelegramMedia", "TelegramTheme", "TelegramUtils"],
     "Localization": ["NumberPluralization", "Strings", "TelegramCore"],
     "LocationUI": ["AppAnalytics", "AvatarUI", "InputDataUI", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramMediaUtils", "TelegramTheme", "TelegramUtils"],

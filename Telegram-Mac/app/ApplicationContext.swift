@@ -6,7 +6,6 @@ import LoomCore
 import LoomUI
 import LoomPlugins
 import ChatListUI
-import AIAssistantUI
 import AppAnalytics
 import InputDataUI
 import SwiftSignalKit

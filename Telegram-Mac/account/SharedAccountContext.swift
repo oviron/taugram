@@ -11,7 +11,6 @@ import ApiCredentials
 #if SHARE
 import TelegramContextShare
 #else
-import LocalAgent
 import OnDeviceSpeech
 import ChatListUI
 import PrivateCallScreen
@@ -579,7 +578,7 @@ class SharedAccountContext {
                 return primary
             }
             return accounts.lazy.map { $0.1 }.first { !$0.testingEnvironment }
-        }, keyboardLanguages: LocalAgentLanguages.keyboardLanguages)
+        }, keyboardLanguages: { [] })
         #endif
 
         self.activeAccountsWithInfoPromise.set(self.activeAccounts

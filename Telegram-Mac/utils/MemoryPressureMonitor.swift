@@ -13,7 +13,6 @@ import ModelPreviewUI
 import ImageDecodeXPC
 import StoriesUI
 import GalleryUI
-import AIAssistantUI
 #endif
 
 public final class MemoryPressureMonitor {
@@ -92,7 +91,6 @@ public final class MemoryPressureMonitor {
         purgeAvatarClipImageCache()
         ImageDecodeClient.shared.purgeCache()
         purgeStoryImageCache()
-        AIAssistantChats.releaseUnused()
         UniqueGiftBackgroundCache.shared.removeAll()
         UniqueGiftPatternGlyphs.shared.removeAll()
         ModelPreviewStore.shared.purge()
@@ -165,7 +163,6 @@ public final class MemoryPressureMonitor {
         releaseUnusedBuiltinBackground()
         UniqueGiftPatternGlyphs.shared.removeAll()
         ModelPreviewStore.shared.purge()
-        AIAssistantChats.releaseUnused()
         MemoryPressureMonitor.clearDatabaseCaches()
         Queue.mainQueue().after(1.0, { [weak self] in
             guard let self else {

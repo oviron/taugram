@@ -20,9 +20,6 @@ IN_APP_IMAGES = [rb'\bNSImage\s*\(\s*(?:data|contentsOf|contentsOfFile|isolatedD
 PACKAGE_DEPENDENCY = [b'        .package(name: "DocumentXPC", path: "../DocumentXPC"),\n', b'                .product(name: "DocumentXPC", package: "DocumentXPC"),\n']
 
 SERVICE_ROUTES = {
-    'packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift': [
-        (None, None, [b'DocumentClient.fast.importInlineMarkdown('], IN_APP_MARKDOWN)
-    ],
     'packages/InstantPageUI/Package.swift': [
         (None, None, PACKAGE_DEPENDENCY, [])
     ],
@@ -225,9 +222,6 @@ def verify_beta_route(root, relative, actual):
         actual = actual.replace(b'    ("DocumentXPC", "../DocumentXPC"),\n', b'')
     if re.search(rb'\b(?:DocumentXPC|DocumentClient|DocumentParser|DocumentNativeParser)\b', actual):
         raise ValueError('Deferred production route entered DocumentService: ' + relative)
-    if relative == 'Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift':
-        if b'TextRecognizing.recognize(cgImage,' not in actual or b'recognizeLocal' in actual:
-            raise ValueError('Explicit assistant recognition must go through the recognition service')
 
 
 def deferred_repository(root):

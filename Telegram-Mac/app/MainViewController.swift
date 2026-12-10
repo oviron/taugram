@@ -8,8 +8,6 @@ import Postbox
 import SwiftSignalKit
 import KeyboardKey
 import NewsUI
-import AIAssistantUI
-import LocalAgent
 import ChatListUI
 import CallsUI
 import InputDataUI
@@ -201,8 +199,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         guard let updateView = updateChrome else { return }
         let activeController = tabController.current === navigation ? navigation.controller : nil
         if activeController?.isLoaded() != true || !(activeController?.view is PeerListContainerView) {
-            let footer: CGFloat = showsAIAssistantTab && tabController.current != nil && tabController.current === aiAssistantTab ? AIAssistantChats.tabFooterHeight : 0
-            let bottom = updateButtonBottomY(bounds.height - tabController.contentBottomInset - footer)
+            let bottom = updateButtonBottomY(bounds.height - tabController.contentBottomInset)
             updateView.setFrameOrigin(NSMakePoint(updateView.frame.minX, bottom - updateView.frame.height - 12))
         }
         let updateContainer: (ViewController) -> Void = { [weak self, updateView] controller in
@@ -312,8 +309,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             }
         }))
                 
-        showsAIAssistantTab = AIAssistantService.shared.isAssistantTabVisible
-        let showsContactsSlot = showsAIAssistantTab || context.sharedContext.baseSettings.showContactsTab || TauSettings.shared.current.hideNews
+        let showsContactsSlot = context.sharedContext.baseSettings.showContactsTab || TauSettings.shared.current.hideNews
         tabController.didChangeTabs = { [weak self] in
             self?.updateTabAccessibility()
         }
@@ -360,52 +356,22 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         tabController.didChangedIndex = { [weak self] index in
             self?.checkSettings(index)
             self?.updateChatListBottomOverlays()
-            self?.recordTabUsage()
         }
     }
 
-    private func recordTabUsage() {
-        let current = tabController.current
-        let features: [(ViewController, String)] = [(settings, "Settings"), (phoneCalls, "Calls"), (contacts, "Contacts"), (news, "News")]
-        if let feature = features.first(where: { $0.0 === current })?.1 {
-            LocalAgentUsageCollector.shared.recordFeature(feature)
-        }
-    }
-    
     func prepareControllers() {
         chatList.loadViewIfNeeded(bounds)
         settings.loadViewIfNeeded(bounds)
         news.preload()
     }
 
-    private lazy var aiAssistantTab: ViewController? = {
-        let controller = AIAssistantChats.shared(context: context).makeTabController()
-        controller?._frameRect = self._frameRect
-        return controller
-    }()
-
-    private func makeAIAssistantTab(_ controller: ViewController) -> TabItem {
-        let size = theme.icons.tab_contacts.backingSize
-        let icons = AIAssistantChats.tabIcons(size: size)
-        tabMenus.setBadgeCount(AIAssistantChats.shared(context: context).unread, for: controller)
-        return TabItem(image: icons?.normal ?? theme.icons.tab_contacts, selectedImage: icons?.selected ?? theme.icons.tab_contacts_active, controller: controller, longHoverHandler: { [weak self] control in
-            self?.showAIAssistantTabMenu(control)
-        })
-    }
-
-    private var showsAIAssistantTab: Bool = false
-
-    private func updateContactsTab(showAssistant: Bool, showContacts: Bool) {
-        if showAssistant != showsAIAssistantTab {
-            tabSlots.setVisible(.contacts, false)
-            showsAIAssistantTab = showAssistant
-        }
-        tabSlots.setVisible(.contacts, showAssistant || showContacts)
+    private func updateContactsTab(showContacts: Bool) {
+        tabSlots.setVisible(.contacts, showContacts)
     }
 
     private func controller(for tab: MainTab) -> ViewController {
         switch tab {
-        case .contacts: return showsAIAssistantTab ? (aiAssistantTab ?? contacts) : contacts
+        case .contacts: return contacts
         case .calls: return phoneCalls
         case .chats: return navigation
         case .news: return news
@@ -416,9 +382,6 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     private func makeTab(_ tab: MainTab) -> TabItem {
         switch tab {
         case .contacts:
-            if showsAIAssistantTab, let aiAssistantTab {
-                return makeAIAssistantTab(aiAssistantTab)
-            }
             return TabAnimatedItem(.tab_contacts, image: theme.icons.tab_contacts, selectedImage: theme.icons.tab_contacts_active, controller: contacts)
         case .calls:
             return TabAnimatedItem(.tab_calls, image: theme.icons.tab_calls, selectedImage: theme.icons.tab_calls_active, controller: phoneCalls)
@@ -493,11 +456,10 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         context.bindings.rootNavigation().add(listener: WeakReference(value: self))
                 
         let settings = baseAppSettings(accountManager: context.sharedContext.accountManager)
-        let assistantShown = AIAssistantService.shared.assistantTabVisibility
         let hideNews = TauSettings.shared.signal |> map { $0.hideNews } |> distinctUntilChanged
-        prefDisposable.set((combineLatest(settings, assistantShown, hideNews) |> deliverOnMainQueue).start(next: { [weak self] settings, showAssistant, hideNews in
+        prefDisposable.set((combineLatest(settings, hideNews) |> deliverOnMainQueue).start(next: { [weak self] settings, hideNews in
             guard let self else { return }
-            self.updateContactsTab(showAssistant: showAssistant, showContacts: settings.showContactsTab || hideNews)
+            self.updateContactsTab(showContacts: settings.showContactsTab || hideNews)
             self.tabSlots.setVisible(.calls, settings.showCallsTab)
         }))
 
@@ -535,16 +497,6 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         _ = tabMenus.show(menu, event: event, anchor: control, context: context, unread: unread)
     }
     
-    private func showAIAssistantTabMenu(_ control: Control) {
-        let chats = AIAssistantChats.shared(context: context)
-        guard chats.totalUnread > 0, let event = Control.currentInteractionEvent else {
-            return
-        }
-        showTabMenu([ContextMenuItem(L.chatList.popoverReadAll, handler: {
-            chats.markAllRead()
-        }, itemImage: MenuAnimation.menu_folder_read.value)], event: event, control: control)
-    }
-
     private func showFastChatSettings(_ control: Control) {
         
         let context = self.context
@@ -683,11 +635,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                 (.settings, icons.tab_settings, icons.tab_settings_active)
             ] {
                 if let index = tabController.index(of: controller(for: tab)) {
-                    if tab == .contacts && showsAIAssistantTab {
-                        tabController.replace(tab: makeTab(.contacts), at: index)
-                    } else {
-                        tabController.replace(tab: tabController.tab(at: index).withUpdatedImages(image, selectedImage), at: index)
-                    }
+                    tabController.replace(tab: tabController.tab(at: index).withUpdatedImages(image, selectedImage), at: index)
                 }
             }
         }
@@ -702,8 +650,6 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             let title: String
             if tab.controller === contacts {
                 title = L.contacts.contacsSeparator
-            } else if showsAIAssistantTab && tab.controller === aiAssistantTab {
-                title = L.mainViewController.aiAssistant
             } else if tab.controller === phoneCalls {
                 title = L.telegram.layoutRecentCallsViewController
             } else if tab.controller === news {
@@ -773,48 +719,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                 })
             }
         }
-        let entered = tabController.tab(at: index).controller
-        updateAIAssistantChat(entering: showsAIAssistantTab && entered === aiAssistantTab, leaving: showsAIAssistantTab && previousTabController != nil && previousTabController === aiAssistantTab && entered !== aiAssistantTab)
-        self.previousTabController = entered
-    }
-
-    private var aiAssistantReturn = MainAIAssistantReturn<ChatLocation>()
-
-    private func updateAIAssistantChat(entering: Bool, leaving: Bool) {
-        let navigation = context.bindings.rootNavigation()
-        let chat = navigation.controller as? ChatController
-        let isAssistantChat = (chat?.mode.customChatContents as? AIAssistantChatContents) != nil
-        if entering {
-            guard context.layout != .single else {
-                return
-            }
-            let historyChat: ChatLocation?
-            if let chat, case .history = chat.mode {
-                historyChat = chat.chatLocation
-            } else {
-                historyChat = nil
-            }
-            aiAssistantReturn.enter(isAssistantChat: isAssistantChat, historyChat: historyChat, isEmptyPane: historyChat == nil && isEmptyChatPane(navigation.controller))
-            let chats = AIAssistantChats.shared(context: context)
-            if let picked = chats.tabPick, chats.store.conversation(picked) != nil {
-                chats.open(picked)
-            } else {
-                chats.tabPick = nil
-                chats.newChat()
-            }
-        } else if leaving {
-            if !isAssistantChat {
-                AIAssistantChats.shared(context: context).tabPick = nil
-            }
-            switch aiAssistantReturn.leave(isAssistantChat: isAssistantChat) {
-            case let .chat(location):
-                navigateToChat(navigation: navigation, context: context, chatLocation: location, animated: false)
-            case .close:
-                navigation.close()
-            case .none:
-                break
-            }
-        }
+        self.previousTabController = tabController.tab(at: index).controller
     }
 
     private func backFromSettings(_ index:Int) {

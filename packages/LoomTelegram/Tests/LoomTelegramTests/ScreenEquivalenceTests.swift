@@ -7,17 +7,17 @@ import XCTest
 final class ScreenEquivalenceTests: XCTestCase {
     private let source = """
     import ui
-    import aiAccess
+    import chatInputActions
 
     state submitted = false
 
     Screen {
         Text(l10n("test.title")).id("caption").color(.accent)
         Button { Text("First") }.onTap {
-            if !submitted { submitted = true; aiAccess.open("first", "one") }
+            if !submitted { submitted = true; chatInputActions.hover("first", "one") }
         }.id("first")
         Button { Text("Second") }.onTap {
-            if !submitted { submitted = true; aiAccess.open("second", "two") }
+            if !submitted { submitted = true; chatInputActions.hover("second", "two") }
         }.id("second")
         if submitted { Image("completed").id("completed") }
     }
@@ -43,7 +43,7 @@ final class ScreenEquivalenceTests: XCTestCase {
         for (id, value) in [("first", "one"), ("second", "two")] {
             let tap = try XCTUnwrap(interactions["tap " + id])
             let calls = try XCTUnwrap(tap["calls"] as? [[String: Any]])
-            XCTAssertEqual(calls.compactMap { $0["name"] as? String }, ["aiAccess.open"])
+            XCTAssertEqual(calls.compactMap { $0["name"] as? String }, ["chatInputActions.hover"])
             XCTAssertEqual(calls[0]["args"] as? [String], [id, value])
             let after = try XCTUnwrap(tap["tree"] as? [String: Any])
             XCTAssertEqual(child("completed", in: after)?["image"] as? String, "completed")

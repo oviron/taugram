@@ -23,41 +23,10 @@ public struct LoomDeveloperAssistantRequest {
     public let greeting: String?
 }
 
-public struct LoomDeveloperDictatorState: Equatable {
-    public let supported: Bool
-    public let installed: Bool
-    public let running: Bool
-    public let enabled: Bool
-    public let ready: Bool
-    public let task: String
-    public let progress: Int
-    public let error: String
-
-    public init(supported: Bool, installed: Bool, running: Bool, enabled: Bool, ready: Bool, task: String, progress: Int, error: String) {
-        self.supported = supported
-        self.installed = installed
-        self.running = running
-        self.enabled = enabled
-        self.ready = ready
-        self.task = task
-        self.progress = progress
-        self.error = error
-    }
-
-    var value: Value {
-        .record([
-            "supported": .bool(supported), "installed": .bool(installed), "running": .bool(running), "enabled": .bool(enabled),
-            "ready": .bool(ready), "task": .string(task), "progress": .int(progress), "error": .string(error),
-        ])
-    }
-}
-
 public enum LoomDeveloperHooks {
     public static var externalToolsEnabled = false
     public static var runHost: ((any AccountContextProtocol) -> LoomDeveloperRunHost?)?
     public static var makeAssistant: ((any AccountContextProtocol, Window, LoomDeveloperAssistantRequest) -> ViewController?)?
-    public static var dictatorState: (() -> Signal<LoomDeveloperDictatorState, NoError>)?
-    public static var dictatorAction: ((any AccountContextProtocol, Window, String) -> Void)?
     public static var linkStudioProject: ((any AccountContextProtocol, String?, URL?, @escaping ([String], [String: Data], [String: Data]) -> Void) -> Void)?
     public static var screens: (() -> LoomDeveloperScreenHost?)?
     public static var screenCompletion: (() -> LoomCompletionData)?
@@ -148,8 +117,6 @@ final class LoomDeveloperWorkspace {
     var librarySelection = ""
     var libraryActive = false
     var libraryEntries: [(entry: LoomDocEntry, library: String?)] = []
-    var dictator: LoomDeveloperDictatorState?
-    let dictatorDisposable = MetaDisposable()
 
     init(context: any AccountContextProtocol, window: Window?) {
         self.context = context
@@ -193,17 +160,10 @@ final class LoomDeveloperWorkspace {
             if !wasDirty { self.publish() }
         }
         editor.onSave = { [weak self] in self?.save() }
-        if let dictatorState = LoomDeveloperHooks.dictatorState {
-            dictatorDisposable.set((dictatorState() |> deliverOnMainQueue).start(next: { [weak self] state in
-                self?.dictator = state
-                self?.publish()
-            }))
-        }
     }
 
     deinit {
         pendingSave?.cancel()
-        dictatorDisposable.dispose()
     }
 
     var project: LoomDeveloperProject? { kind == .addon ? key.flatMap { projects.project($0) } : nil }
@@ -586,7 +546,7 @@ final class LoomDeveloperWorkspace {
             "demos": demosValue(),
             "library": libraryValue(),
             "preview": previewValue(),
-            "assistant": dictator?.value ?? .null,
+            "assistantAvailable": .bool(LoomDeveloperHooks.makeAssistant != nil),
         ]
         #if !APP_STORE
         root["bridge"] = bridge?.state ?? .record([:])
@@ -1160,10 +1120,6 @@ enum LoomDeveloperLoomLibrary {
         }
         libraries.implementAction("loomdev.clearLog") { _, _ in
             workspace.active?.clearLog()
-        }
-        libraries.implementAction("loomdev.dictator") { args, _ in
-            guard let window = workspace.window, let action = args.first?.text, ["install", "open", "settings"].contains(action) else { return }
-            LoomDeveloperHooks.dictatorAction?(workspace.context, window, action)
         }
 
         let media: LoomNativeControlFactory = { element, _ in

@@ -40,17 +40,13 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
         }
     }
 
-    func testAssistantAndReceivedMarkdownUseDocumentService() throws {
+    func testReceivedMarkdownUsesDocumentService() throws {
         try assertDeferredRoutes([
-            "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift",
-            "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChats.swift",
             "packages/InstantPageUI/Package.swift",
             "packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift"
         ])
         try assertCalls("packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift", ["DocumentClient.fast.importPreparedMarkdown(", "markdownSafetyLimits"])
         try assertNoCalls("packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift", ["AttributedString(markdown:"])
-        try assertCalls("packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift", ["DocumentClient.fast.importInlineMarkdown("])
-        try assertNoCalls("packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift", ["AIAssistantMarkdown.parse(", "AttributedString(markdown:"])
         try assertCalls("packages/ChatUI/Sources/ChatUI/ChatFileContentView.swift", ["DocumentFilePreview.format(", "markdownWebpage(context: context"])
         try assertNoCalls("packages/ChatUI/Sources/ChatUI/ChatFileContentView.swift", ["AttributedString(markdown:"])
     }
@@ -58,7 +54,6 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
     func testFeatureHooksAndPeerFlowsRetainTheirRoutes() throws {
         try assertDeferredRoutes([
             "Telegram-Mac/packages-integration/hooks/ChatListUIHooksInstall.swift",
-            "Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift",
             "Telegram-Mac/packages-integration/hooks/PaymentsHooksInstall.swift",
             "Telegram-Mac/packages-integration/hooks/PeerInfoUIHooksInstall.swift",
             "packages/MonetizationUI/Sources/MonetizationUI/FragmentUsernameController.swift",
@@ -74,8 +69,6 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoUIHooks.swift",
             "packages/PeerInfoUI/Sources/PeerInfoUI/UserInfoEntries.swift"
         ])
-        try assertCalls("Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift", ["TextRecognizing.recognize(cgImage"])
-        try assertNoCalls("Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift", ["recognizeLocal"])
         try assertCalls("packages/PaymentsUI/Sources/PaymentsUI/PaymentsCheckoutLoomLibrary.swift", ["AppActions.perform(.paymentsFormatPhoneNumber,"])
         try assertCalls("packages/PeerInfoUI/Sources/PeerInfoUI/UserInfoEntries.swift", ["AppActions.perform(.peerInfoFormatPhoneNumber,"])
     }

@@ -38,6 +38,3 @@ url=git@github.com:TelegramMessenger/libprisma.git
 [submodule "packages/Loom"]
 	path = packages/Loom
 	url = git@github.com:TelegramMessenger/Loom.git
-[submodule "tools/agent-harness"]
-	path = tools/agent-harness
-	url = git@github.com:TelegramMessenger/Dictator.git

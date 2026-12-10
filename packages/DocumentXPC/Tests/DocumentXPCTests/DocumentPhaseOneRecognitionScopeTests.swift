@@ -35,12 +35,6 @@ final class DocumentPhaseOneRecognitionScopeTests: XCTestCase {
         XCTAssertTrue(gallery.contains("TextRecognizing.liftSubject(image, at: point)"))
     }
 
-    func testExplicitAssistantRecognitionUsesTheService() throws {
-        let hook = try source("Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift")
-        XCTAssertTrue(hook.contains("return TextRecognizing.recognize(cgImage, postbox: context.account.postbox, stableId: image.imageId, failsWhenUnavailable: true)"))
-        XCTAssertFalse(hook.contains("recognizeLocal"))
-    }
-
     func testReceivedRecognitionRemainsCancellableAndFreeOfNativeVisionCalls() throws {
         let current = try source("packages/TextRecognizing/Sources/TextRecognizing/TextRecognizing.swift")
         let body = try recognitionBody(current, name: "recognize")

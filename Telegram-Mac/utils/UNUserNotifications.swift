@@ -6,7 +6,6 @@ import Postbox
 import TGUIKit
 import ApiCredentials
 import AppKit
-import AIAssistantUI
 import ChatUI
 
 
@@ -75,11 +74,6 @@ class UNUserNotifications : NSObject {
         if manager.deferUntilPasscodeUnlock({ [weak self] in self?.activateNotification(userInfo: userInfo) }) {
             manager.find(nil)?.window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
-            return
-        }
-        if let conversation = userInfo["ai.conversation"] as? Int, let accountId = userInfo["accountId"] as? Int64 {
-            NSApp.activate(ignoringOtherApps: true)
-            _ = AIAssistantChats.activateNotification(account: accountId, conversation: Int32(conversation))
             return
         }
         if let id = userInfo["story.peer.id"] as? Int64, let namespace = userInfo["story.peer.namespace"] as? Int32, let accountId = userInfo["accountId"] as? Int64 {

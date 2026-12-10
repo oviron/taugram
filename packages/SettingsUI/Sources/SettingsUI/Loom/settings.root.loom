@@ -378,10 +378,6 @@ ScrollView {
         SectionRow(id: "faq", title: l10n("AccountSettings.FAQ"), image: "settingsFaq", active: "settingsFaqActive")
         SectionRow(id: "ask", title: l10n("AccountSettings.AskQuestion"), image: "settingsAskQuestion", active: "settingsAskQuestionActive")
         Gap(height: 20)
-        if data.dictatorStatus != nil {
-            SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: data.dictatorStatus)
-            Gap(height: 20)
-        }
         HStack(spacing: 0) {
             Text(data.version).font(size: 13).color(.secondary).lineLimit(1).offsetY(-1)
             Spacer()

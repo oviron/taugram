@@ -36,7 +36,6 @@ import PreviewSenderUI
 import MonetizationUI
 import ChatListUI
 import ChatUI
-import AIAssistantUI
 import ComposeUI
 import GalleryUI
 import InputDataUI
@@ -127,7 +126,6 @@ func installLoomScreens() {
     MonetizationLoomScreens.register()
     ChatListLoomScreens.register()
     ChatLoomScreens.register()
-    AIAssistantLoomScreens.register()
     ComposeLoomScreens.register()
     GalleryLoomScreens.register()
     InputDataLoomScreens.register()

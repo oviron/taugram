@@ -92,7 +92,6 @@ final class LockdownFlowTests: XCTestCase {
             ("advancedWebFeatures", ["allow", "never"], 1),
             ("rareImageFormats", ["allow", "never"], 0),
             ("destructiveActions", ["allow", "ask", "never"], 2),
-            ("assistant", ["allow", "ask", "never"], 1),
         ]
         let libraries = LoomTelegramLibraries.registry()
         var pushState: ((Value) -> Void)?

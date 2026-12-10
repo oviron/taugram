@@ -34,7 +34,6 @@ PRESENTERS = {
     "peermedia.photos": ("PeerMediaPhotos", "PeerMediaUI", ["PeerMediaPhotosLoomLibrary.swift"]),
     "settings.appearance": ("AppAppearance", "SettingsUI", ["AppAppearanceLoomLibrary.swift"]),
     "wallet.settings": ("WalletSettings", "WalletUI", ["WalletSettingsLoomLibrary.swift"]),
-    "ai.sidebar": ("AIAssistantSidebar", "AIAssistantUI", ["AIAssistantSidebarLoomLibrary.swift", "AIRoutineText.swift"]),
     **{screen: ("SelectPeers", "SelectPeersUI", ["SelectPeersLoomLibrary.swift"])
        for screen in ("app.peer_picker", "create.group.members")},
     "alerts.modal": ("ModalAlert", "AlertsUI", ["ModalAlertLoomLibrary.swift", "ModalAlertData.swift", "OwnershipTransferLoomLibrary.swift"]),

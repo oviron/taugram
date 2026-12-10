@@ -12,7 +12,6 @@ import ObjcUtils
 import InAppSettings
 import PasscodeCore
 import WalletContext
-import LocalAgent
 import FoundationUtils
 import GalleryUI
 import InstantPageUI
@@ -167,10 +166,6 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     private let passlockTrigger = PasscodeLockTrigger()
     private let passcodeLockDeferral = PasscodeLockDeferral()
     private var hasPasscodeState = false
-    private var passcodeEnabled: Bool?
-    private var appliedAgentAccess: LocalAgentAccessLock?
-    private let passcodeEnabledDisposable = MetaDisposable()
-    private var agentLockPolicyObserver: NSObjectProtocol?
 
     var passlocked: Signal<Bool, NoError> {
         return passlockTrigger.signal
@@ -182,43 +177,12 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
         if value.isLocked && !_lockedValue.isLocked {
             MediaBoxPlaintextLeaseStore.shared.purgeAll()
         }
-        applyAgentAccess(agentAccess(for: value))
         _lockedValue = value
         if #available(macOS 10.15, *) {
             PasscodeSession.setApplicationAvailable(!_lockedValue.passcodeLock)
         }
         screenLocked.set(.single(_lockedValue))
         passcodeLockDeferral.updateLocked(_lockedValue.passcodeLock)
-    }
-
-    private func agentAccess(for value: LockNotificationsData) -> LocalAgentAccessLock {
-        return LocalAgentLockPolicy.access(passcodeEnabled: hasPasscodeState ? passcodeEnabled : nil, screenLocked: value.screenLock, passcodeLocked: value.passcodeLock, locksWithScreen: LocalAgentLockPolicy.locksWithScreen)
-    }
-
-    private func applyAgentAccess(_ access: LocalAgentAccessLock) {
-        let previous = appliedAgentAccess
-        appliedAgentAccess = access
-        switch access {
-        case .pending:
-            LocalAgentPasscodeGate.shared.setLocked(true)
-        case .locked:
-            LocalAgentPasscodeGate.shared.setLocked(true)
-            AIAssistantHistory.flushAll()
-            AIAssistantEncryptedStorage.setLocked(true)
-        case .open:
-            if previous != .open || AIAssistantEncryptedStorage.isLocked {
-                AIAssistantEncryptedStorage.setLocked(false)
-                AIAssistantHistory.flushAll()
-            }
-            LocalAgentPasscodeGate.shared.setLocked(false)
-        }
-    }
-
-    private func updateAgentAccess() {
-        let access = agentAccess(for: _lockedValue)
-        if access != appliedAgentAccess {
-            applyAgentAccess(access)
-        }
     }
 
     func deferUntilPasscodeUnlock(_ action: @escaping () -> Void) -> Bool {
@@ -272,23 +236,15 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenIsUnlocked), name: NSNotification.Name(rawValue: "com.apple.screenIsUnlocked"), object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(screenIsLocked), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(sessionDidBecomeActive), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
-        if LocalAgentScreenLock.isCurrentSessionLocked {
+        if ScreenSessionLock.isCurrentSessionLocked {
             updateLocked { $0.withUpdatedScreenLock(true) }
             _isLockedValue.set(true)
         }
 
-        passcodeEnabledDisposable.set((accountManager.accessChallengeData() |> map { $0.data.isLockable } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] enabled in
-            self?.passcodeEnabled = enabled
-            self?.updateAgentAccess()
-        }))
-        agentLockPolicyObserver = NotificationCenter.default.addObserver(forName: LocalAgentLockPolicy.didChange, object: nil, queue: .main, using: { [weak self] _ in
-            self?.updateAgentAccess()
-        })
 
         
         _ = (passlockTrigger.signal |> mapToSignal { show in additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0) }} |> deliverOnMainQueue |> mapToSignal { show, settings -> Signal<Bool, NoError> in
             if show {
-                LocalAgentPasscodeGate.shared.setLocked(true)
                 closeInstantView()
                 closeGalleryViewer(false)
                 closePipVideo()
@@ -454,7 +410,6 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                 outcome.set(.single(false))
                 return
             }
-            LocalAgentAccountLifecycle.accountsRemoved(nil)
             self?.passcodeLockDeferral.discardPendingAction()
             _ = (serverLogout |> deliverOnMainQueue).start(completed: {
                 SharedNotificationManager.relaunchAfterLocalWipe()
@@ -501,7 +456,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     }
     
     @objc func sessionDidBecomeActive() {
-        LocalAgentScreenLock.whenUnlocked { [weak self] in
+        ScreenSessionLock.whenUnlocked { [weak self] in
             guard let self, self._lockedValue.screenLock else {
                 return
             }
@@ -1185,6 +1140,28 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     }
 
     
+}
+
+private enum ScreenSessionLock {
+    static var isCurrentSessionLocked: Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else {
+            return true
+        }
+        return (session["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue == true
+    }
+
+    static func whenUnlocked(attempts: Int = 30, interval: TimeInterval = 1, unlocked: @escaping () -> Void) {
+        guard isCurrentSessionLocked else {
+            unlocked()
+            return
+        }
+        guard attempts > 1 else {
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + interval) {
+            whenUnlocked(attempts: attempts - 1, interval: interval, unlocked: unlocked)
+        }
+    }
 }
 
 func setRootSplitHidden(_ hidden: Bool, in window: NSWindow) {

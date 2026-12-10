@@ -16,8 +16,6 @@ import InputDataUI
 import EntertainmentUI
 import SwiftSignalKit
 import WalletUI
-import AIAssistantUI
-import LocalAgent
 import CallsUI
 import ShortPeerRow
 import TelegramMediaUtils

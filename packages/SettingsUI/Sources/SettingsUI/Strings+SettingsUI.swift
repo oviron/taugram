@@ -52,7 +52,6 @@ enum L {
     }
 
     enum accountViewController {
-        static var dictator: String { Localization.translate(key: "AccountViewController.Dictator", hash: 0xcb886543c1d251cf) }
         static var title: String { Localization.translate(key: "AccountViewController.Title", hash: 0x001c1f3ea40b537a) }
         static var update: String { Localization.translate(key: "AccountViewController.Update", hash: 0x389f3337dc6a48db) }
     }
@@ -509,20 +508,6 @@ enum L {
         static func demosInfo(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.DemosInfo", hash: 0x7626a651fa351bb1, [p1]) }
         static func demosLoading(_ p1: String, _ p2: String) -> String { Localization.translate(key: "LoomDeveloper.DemosLoading", hash: 0xf286001bac47d8f2, [p1, p2]) }
         static var demosUpdate: String { Localization.translate(key: "LoomDeveloper.DemosUpdate", hash: 0xc5d9ae3e5dafd948) }
-        static var dictatorConnectText: String { Localization.translate(key: "LoomDeveloper.Dictator.ConnectText", hash: 0x562d9e7cc54e0c00) }
-        static var dictatorConnectTitle: String { Localization.translate(key: "LoomDeveloper.Dictator.ConnectTitle", hash: 0xeb2cacc67f33f093) }
-        static func dictatorDownloading(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.Dictator.Downloading", hash: 0xab57c273cb7fc853, [p1]) }
-        static var dictatorInstall: String { Localization.translate(key: "LoomDeveloper.Dictator.Install", hash: 0x4dbf5dd55936ac4d) }
-        static var dictatorInstallText: String { Localization.translate(key: "LoomDeveloper.Dictator.InstallText", hash: 0xc3161034aaa994b6) }
-        static var dictatorInstallTitle: String { Localization.translate(key: "LoomDeveloper.Dictator.InstallTitle", hash: 0x61c826d41480ecc4) }
-        static var dictatorInstalling: String { Localization.translate(key: "LoomDeveloper.Dictator.Installing", hash: 0x372a93f27618efe2) }
-        static var dictatorOpen: String { Localization.translate(key: "LoomDeveloper.Dictator.Open", hash: 0x123f04bf145ae18d) }
-        static var dictatorPreparing: String { Localization.translate(key: "LoomDeveloper.Dictator.Preparing", hash: 0x581f6a1550352e24) }
-        static var dictatorSettings: String { Localization.translate(key: "LoomDeveloper.Dictator.Settings", hash: 0x5d9217c94d5441ec) }
-        static var dictatorStoppedText: String { Localization.translate(key: "LoomDeveloper.Dictator.StoppedText", hash: 0x1799b56d153ad325) }
-        static var dictatorStoppedTitle: String { Localization.translate(key: "LoomDeveloper.Dictator.StoppedTitle", hash: 0x5cd4d8ada562c78d) }
-        static var dictatorUnsupportedText: String { Localization.translate(key: "LoomDeveloper.Dictator.UnsupportedText", hash: 0x6228dbae2e93d3a9) }
-        static var dictatorUnsupportedTitle: String { Localization.translate(key: "LoomDeveloper.Dictator.UnsupportedTitle", hash: 0xcfc9a46eaed0bdb7) }
         static var duplicate: String { Localization.translate(key: "LoomDeveloper.Duplicate", hash: 0x8edf8120c4bc83be) }
         static var duplicateAsProject: String { Localization.translate(key: "LoomDeveloper.DuplicateAsProject", hash: 0x6b1e9951a9d10179) }
         static var duplicateFile: String { Localization.translate(key: "LoomDeveloper.DuplicateFile", hash: 0x22c53c1afaddbd1a) }

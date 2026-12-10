@@ -29,7 +29,7 @@ final class DeveloperWorkspaceLayoutTests: XCTestCase {
         libraries.implementSource("loomdev.state") { _, _, update in
             update(.record([
                 "templates": .list([]), "projects": .list([]), "diagnostics": .list([]), "issues": .list([]), "log": .list([]), "journal": .list([]),
-                "notice": .string(""), "runError": .string(""),
+                "notice": .string(""), "runError": .string(""), "assistantAvailable": .bool(true),
                 "preview": .record(["available": .bool(demo), "error": .string(""), "blocked": .string(""), "state": .list([]), "events": .list([]), "tree": .list([])]),
                 "project": demo ? .record([
                     "key": .string("demo:json"), "kind": .string("demo"), "kindTitle": .string("Demo · read-only"), "name": .string("JSON, dates and types"),

@@ -441,7 +441,6 @@ print("DEVICE_KEY_CACHE_TESTS_OK")
     def test_ad_hoc_container_url_used_for_notifications_and_crash_marker(self):
         files = [
             ROOT / "Telegram-Mac/app/main.swift",
-            ROOT / "Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift",
             ROOT / "Telegram-Mac/utils/UNUserNotifications.swift",
         ]
         for path in files:

@@ -58,7 +58,6 @@ import InputDataUI
 import HTMLBubbles
 import TauSettings
 import TauSettingsUI
-import LocalAgent
 import DiceCache
 import AlertsUI
 import ChatHistoryModel
@@ -900,28 +899,26 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             return
         }
         let rootPath = containerUrl!
-        let rootDirectory = URL(fileURLWithPath: rootPath)
         let passcodeLocked = self.databaseKeyRotationPasscodeLocked
         self.databaseKeyRotationLockDisposable.set(self.isPasscodeLocked.start(next: { locked in
             let _ = passcodeLocked.swap(locked)
         }))
         let finisher = DatabaseKeyRotationFinisher(rootPath: rootPath, encryptionParameters: encryptionParameters, environment: DatabaseKeyRotationFinisher.Environment(isLocked: {
-            return passcodeLocked.with { $0 } || AIAssistantEncryptedStorage.isLocked
+            return passcodeLocked.with { $0 }
         }, assistantComplete: {
-            return AIAssistantEncryptedStorage.isPreviousKeyMigrationComplete(rootDirectory: rootDirectory)
+            return true
         }, finishRotation: {
             return appEncryption.finishRotation()
         }, log: { message in
             Logger.shared.log("DatabaseKey", message)
         }), finished: { [weak self] in
             DispatchQueue.main.async {
-                AIAssistantEncryptedStorage.configure(rootDirectory: rootDirectory, key: encryptionParameters.key.data)
                 self?.databaseKeyRotation?.stop()
                 self?.databaseKeyRotationLockDisposable.set(nil)
             }
         })
         self.databaseKeyRotation = finisher
-        finisher.start(retryingOn: AIAssistantEncryptedStorage.previousKeyMigrationDidFinish)
+        finisher.start(retryingOn: nil)
     }
 
     private var coldStartStringsApplied = false
@@ -969,8 +966,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         clearUserDefaultsObject(forKeyPrefix: "dice_")
         
         self.appEncryption = appEncryption
-        AIAssistantEncryptedStorage.configure(rootDirectory: URL(fileURLWithPath: containerUrl), key: encryptionParameters.key.data, previousKey: encryptionParameters.previous?.key.data)
-        AIAssistantEncryptedStorage.setLocked(LocalAgentScreenLock.isCurrentSessionLocked)
         self.startDatabaseKeyRotationFinisher(encryptionParameters: encryptionParameters, appEncryption: appEncryption)
         
         let rootPath = containerUrl!
@@ -1535,7 +1530,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                         #endif
                         
                         if let contextValue = self.contextValue {
-                            LocalAgentActionService.shared.stop()
                             uninstallTaugramMCP() // Taugram
                             contextValue.context.isCurrent = false
                             contextValue.rootView.removeFromSuperview()
@@ -1547,15 +1541,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                         closeAllPopovers(for: window)
                         
                         self.contextValue = context
-                        if context == nil {
-                            deactivateFloatingAssistant()
-                        }
                                                 
                         if let context = context {
                             context.context.isCurrent = true
-                            LocalAgentActionService.shared.start(context: context.context)
                             installTaugramMCP(context: context.context, window: self.window) // Taugram
-                            activateAIAssistant(context: context.context)
                             context.applyNewTheme()
                             self.window.contentView?.addSubview(context.rootView, positioned: .below, relativeTo: self.window.contentView?.subviews.first)
                             #if DEBUG || LOOM_BENCH

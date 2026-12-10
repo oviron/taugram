@@ -18,7 +18,6 @@ import ChatModeTypes
 import EDSunriseSet
 import InputDataUI
 import InputView
-import LocalAgent
 import LocationUI
 import PhoneNumberUtils
 import PremiumStatusUI
@@ -275,9 +274,6 @@ func installSettingsUIHooks() {
         effect.isEventLess = true
         effect.triggerOnFinish = { [weak view = effect as NSView] in view?.removeFromSuperview() }
         view.addSubview(effect)
-    }
-    hooks.assistantTabVisibility = {
-        AIAssistantService.shared.assistantTabVisibility
     }
     hooks.translateFindLanguage = { code in
         Translate.find(code).map {

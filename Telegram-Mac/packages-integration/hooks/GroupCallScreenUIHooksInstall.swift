@@ -26,7 +26,6 @@ func installGroupCallScreenUIHooks() {
         return sharedContext.concrete.getCrossAccountGroupCall()
     }, updateCurrentGroupCallValue: { sharedContext, value in
         sharedContext.concrete.updateCurrentGroupCallValue(value)
-        observeAIAssistantGroupCall(value)
     }, showGroupCall: { sharedContext, context in
         sharedContext.concrete.showGroupCall(with: context)
     }, makeVolumeMenuItem: { volume, didUpdateValue in

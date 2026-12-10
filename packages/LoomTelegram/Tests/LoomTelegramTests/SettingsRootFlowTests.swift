@@ -14,7 +14,7 @@ import LoomTelegram
 // 9. General, Notifications (warning icon and no arrow when denied), Privacy (lockdown shield or "On"), Data, Active Sessions (count and arrow only when > 0), Appearance, Language (current name), Stickers, Folders (when available), Update (when available).
 // 10. Passport when visible.
 // 11. Premium, Stars, Ton, Business and Gift unless Premium is blocked.
-// 12. FAQ, Ask a Question, Dictator (when it reports a status) and the version line (tap copies it).
+// 12. FAQ, Ask a Question and the version line (tap copies it).
 // 13. The row of the open section is highlighted (accent pill, no value, no arrow): Loom and legacy sections alike (fix a18e7afe2b).
 // 14. Every row tap goes through settingsRoot.open(id), which SettingsUI resolves to a SettingsRootAction and performs directly.
 final class SettingsRootFlowTests: XCTestCase {
@@ -115,13 +115,13 @@ final class SettingsRootFlowTests: XCTestCase {
 
     func testEveryRowOpensThroughTheLibrary() throws {
         var log: [String] = []
-        let runtime = try make(data(["isPremium": .bool(true), "show2Fa": .bool(true), "wallet": .bool(true), "proxy": ["enabled": true, "online": false], "updateText": "", "passport": .bool(true), "stars": ["units": 1, "total": 1], "nanotons": 0, "dictatorStatus": "on",
+        let runtime = try make(data(["isPremium": .bool(true), "show2Fa": .bool(true), "wallet": .bool(true), "proxy": ["enabled": true, "online": false], "updateText": "", "passport": .bool(true), "stars": ["units": 1, "total": 1], "nanotons": 0,
                                      "accounts": .list([.record(["id": .string("42"), "avatar": .string("a"), "title": .string("Second")])]),
                                      "bots": .list([.record(["id": .string("bot:7"), "title": .string("Bot"), "icon": .string("bot:7"), "notActivated": .bool(true)])])])) { name, args in
             log.append(name + ":" + args.map(\.text).joined(separator: ","))
         }
         let all = ids(runtime)
-        XCTAssertEqual(all, ["info", "info-avatar-button", "setStatus", "setProfileColor", "set2Fa", "account:42", "addAccount", "stories", "wallet", "bot:7", "proxy", "general", "notifications", "privacy", "data", "sessions", "appearance", "language", "stickers", "filters", "update", "passport", "premium", "stars", "ton", "business", "gift", "faq", "ask", "dictator", "about"])
+        XCTAssertEqual(all, ["info", "info-avatar-button", "setStatus", "setProfileColor", "set2Fa", "account:42", "addAccount", "stories", "wallet", "bot:7", "proxy", "general", "notifications", "privacy", "data", "sessions", "appearance", "language", "stickers", "filters", "update", "passport", "premium", "stars", "ton", "business", "gift", "faq", "ask", "about"])
         for id in all { try tap(runtime, id) }
         XCTAssertEqual(log, all.map { "open:\($0 == "info-avatar-button" ? "info-avatar" : $0)" })
     }

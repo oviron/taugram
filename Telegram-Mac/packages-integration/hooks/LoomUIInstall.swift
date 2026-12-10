@@ -35,7 +35,6 @@ import ChatUI
 import InputTextView
 import CallsUI
 import GroupCallScreenUI
-import AIAssistantUI
 import ChannelSettingsUI
 import CurrencyFormat
 import ShortPeerRow
@@ -97,6 +96,9 @@ private let loomOverrideSigner = LoomOverrideSigner {
 }
 
 func installLoomEngines() {
+    MainSplitLoomLayout.overrides = {
+        telegramLoomUI.resolver
+    }
     Popover.protectOpeningPress = LoomView.protectOpeningPress(in:)
     LoomShaders.allowsDocumentPrograms = false
     installLoomAppMenu()
@@ -433,10 +435,6 @@ let telegramLoomLibraries: LoomLibraries = {
             if confirmed { NSWorkspace.shared.open(url) }
         }
     }
-    libraries.implementAction("navigate.aiChat") { _, call in
-        guard let context = account(call) else { return }
-        openAIAssistantChat(context)
-    }
     libraries.implementAction("navigate.chat") { args, call in
         guard let context = account(call), let id = Int64(args[0].text) else { return }
         ChatUIHooks.shared.navigateToChat(context.bindings.rootNavigation(), context, .peer(PeerId(id)))
@@ -522,16 +520,10 @@ let telegramLoomLibraries: LoomLibraries = {
     CallSettingsLoom.install(libraries)
     CallFeedbackLoom.install(libraries)
     RTMPStartLoomLibrary.install(libraries)
-    AIAgentAccessLoom.install(libraries)
     libraries.implementAction("navigate.back") { _, call in
         guard let view = call.origin as? NSView, let screen = LoomScreenController.owner(of: view) else { return }
         if let modal = screen.modal { modal.close() } else { screen.leave() }
     }
-    AIAssistantLoomLibrary.install(libraries)
-    AIAssistantGroupLoomLibrary.install(libraries)
-    AIRoutineLoomLibrary.install(libraries)
-    AIAssistantAutomationLoomLibrary.install(libraries)
-    AIShortcutLoomLibrary.install(libraries)
     BusinessHoursLoom.install(libraries)
     BusinessLocationLoom.install(libraries)
     EditTagLabelLoomLibrary.install(libraries)
@@ -776,44 +768,6 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
     named["icon.storySearchLivePhoto"] = { icons.livePhotoBadge }
     named["icon.peerMediaEmpty"] = { icons.mediaEmptyShared }
     named["icon.storySearchPin"] = { icons.locationPin }
-    if #available(macOS 11.0, *) {
-        named["icon.shortcutLibraryPinned"] = {
-            NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 15, weight: .regular))?.precomposed(colors.accent)
-        }
-        named["icon.shortcutLibraryMore"] = {
-            NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 14, weight: .semibold))?.precomposed(colors.grayIcon)
-        }
-        for (name, symbol) in [("automationSchedule", "clock.fill"), ("automationWatch", "bell.fill"), ("automationPaused", "pause.fill"),
-                               ("taskFinished", "checkmark"), ("taskFailed", "xmark"), ("taskStopped", "stop.fill")] {
-            var image: CGImage?
-            named["icon." + name] = {
-                if image == nil {
-                    image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 15, weight: .bold))?.precomposed(colors.underSelectedColor)
-                }
-                return image
-            }
-        }
-    }
-    var aiLogo: CGImage?
-    named["ai.logo"] = {
-        if aiLogo == nil {
-            aiLogo = AIAssistantArtwork.dictatorLogo(size: 84) ?? AIAssistantArtwork.badge(size: 84)
-        }
-        return aiLogo
-    }
-    var aiOptionBadge: CGImage?
-    for symbol in ["bubble.left.and.text.bubble.right", "checkmark.shield", "macwindow", "waveform"] {
-        let name = "symbol:\(symbol):18:accent"
-        named[name] = {
-            if #available(macOS 11.0, *), let image = loomSymbolImage(name, colors: colors) {
-                return image
-            }
-            if aiOptionBadge == nil {
-                aiOptionBadge = AIAssistantArtwork.badge(size: 18)
-            }
-            return aiOptionBadge
-        }
-    }
     named["icon.premiumGiftingPerkNext"] = { icons.premium_boarding_feature_next }
     named["icon.giftUnique"] = { TelegramThemeHooks.shared.image(.iconNFTUnique).precomposed(colors.accent) }
     named["icon.giftTransferable"] = { TelegramThemeHooks.shared.image(.iconNFTTransferable).precomposed(colors.accent) }
@@ -1032,7 +986,6 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
         if premiumActive == nil { premiumActive = generatePremium(false, color: colors.listSelectionText, small: true) }
         return premiumActive
     }
-    named["icon.dictatorClose"] = { NSImage(named: "Icon_Pip_Close")?.precomposed(colors.text) }
     named["icon.modalClose"] = { NSImage(named: "Icon_Pip_Close")?.precomposed(colors.text) }
     var newBadge: CGImage?
     named["icon.newBadge"] = {

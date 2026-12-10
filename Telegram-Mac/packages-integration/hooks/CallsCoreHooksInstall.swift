@@ -17,7 +17,6 @@ func installCallsCoreUIHooks() {
         presentDesktopCapturerWindow(mode: .screencast, select: select, devices: devices, microIsOff: microIsOff, context: context)
     }, showCall: { session in
         appDelegate?.sharedApplicationContextValue?.sharedContext.showCall(with: session)
-        observeAIAssistantCall(session)
     }, removeCall: { session in
         appDelegate?.sharedApplicationContextValue?.sharedContext.removeCall(session)
     }, accountContext: { recordId in

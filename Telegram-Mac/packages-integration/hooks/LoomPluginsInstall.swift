@@ -1,4 +1,3 @@
-import AIAssistantUI
 import AppKit
 import AssistantStudio
 import AudioDecodeXPC
@@ -9,7 +8,6 @@ import ImageDecodeXPC
 import InputDataUI
 import LockdownMode
 import Localization
-import LocalAgent
 import LoomCore
 import LoomPlugins
 import LoomStore
@@ -87,25 +85,6 @@ enum TelegramLoomPlugins {
                 return
             }
             service.studio.call(name, params, completion: completion)
-        }
-    }
-
-    static func projectBubble(_ project: String, context: AccountContext, completion: @escaping (Result<AIAssistantProjectBubble, AIAssistantProjectBubble.Failure>) -> Void) {
-        guard LoomPlatform.supportsUntrustedContent else {
-            completion(.failure(.init("Add-on messages need macOS 10.15 or later")))
-            return
-        }
-        loadStudio(for: context) { studio in
-            guard let studio else {
-                completion(.failure(.init("Telegram can't show add-on projects until an account is open and unlocked")))
-                return
-            }
-            do {
-                let bubble = try studio.bubble(project)
-                completion(.success(AIAssistantProjectBubble(name: bubble.name, entry: bubble.entry, files: bubble.files)))
-            } catch {
-                completion(.failure(.init((error as? LocalizedError)?.errorDescription ?? String(describing: error))))
-            }
         }
     }
 
@@ -293,58 +272,6 @@ enum TelegramLoomPlugins {
                 studio?.link(project: id, folder: folder, run: {
                     LoomDeveloperWindow.run(projectFolder: folder)
                 }, changed: changed)
-            }
-        }
-        LoomDeveloperHooks.makeAssistant = { context, window, request in
-            let attachment = AIAssistantAttachment(
-                key: request.key,
-                title: request.title,
-                chipLabel: request.chipLabel,
-                symbol: "hammer",
-                zone: .window,
-                context: request.context,
-                commands: [
-                    AIAssistantAttachment.Command(text: "run", description: "Run the project in Telegram", run: request.run),
-                    AIAssistantAttachment.Command(text: "stop", description: "Stop the running project", run: request.stop),
-                ]
-            )
-            return AIAssistantEmbeddedChat.make(context: context, window: window, key: request.key, title: request.title, place: "Loom Developer", attachment: attachment, newChat: request.newChat, greeting: request.greeting)
-        }
-        LoomDeveloperHooks.dictatorState = {
-            let service = AIAssistantService.shared
-            return combineLatest(queue: .mainQueue(), DictatorInstaller.shared.state, service.enabled, service.assistantTabVisibility)
-                |> map { state, enabled, ready in
-                    let task: (String, Int)
-                    switch state.task {
-                    case .idle: task = ("", 0)
-                    case .checking: task = ("checking", 0)
-                    case let .downloading(percent): task = ("downloading", percent)
-                    case .installing: task = ("installing", 0)
-                    case .quitting: task = ("quitting", 0)
-                    case .removing: task = ("removing", 0)
-                    }
-                    var error = ""
-                    if case let .failed(text) = state.notice {
-                        error = text
-                    }
-                    return LoomDeveloperDictatorState(supported: DictatorInstaller.runsOnThisMac, installed: state.app != nil, running: state.app?.running ?? false, enabled: enabled, ready: ready, task: task.0, progress: task.1, error: error)
-                }
-                |> distinctUntilChanged
-        }
-        LoomDeveloperHooks.dictatorAction = { context, window, action in
-            switch action {
-            case "install":
-                DictatorInstaller.shared.install(account: context.account, openRelease: { link in
-                    DictatorReleaseLink.open?(context, link)
-                })
-            case "open":
-                DictatorInstaller.shared.open()
-            case "settings":
-                if let controller = DictatorModalController(context: context) {
-                    showModal(with: controller, for: window)
-                }
-            default:
-                break
             }
         }
     }
@@ -580,16 +507,6 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         let pluginRuntime = runtime
         let pluginInterface = interface
         let presenter = TelegramStudioPresenter(runtime: pluginRuntime, interface: pluginInterface)
-        presenter.askInChat = { [weak context] title, text, action, answer in
-            guard let context, AppActions.isRegistered(.localAgentConfirm) else {
-                answer(nil)
-                return
-            }
-            let confirmation = LocalAgentConfirmation(title: title, text: text, actionTitle: action)
-            AppActions.perform(.localAgentConfirm, context, (confirmation, { outcome in
-                answer(outcome == .approved)
-            }))
-        }
         self.presenter = presenter
         var studioEnvironment = AssistantStudioEnvironment(
             root: TelegramLoomPlugins.studioRoot(root),
@@ -599,7 +516,6 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         studioEnvironment.attribution = L.plugins.studioOrigin
         studioEnvironment.localize = _NSLocalizedString
         studioEnvironment.isDraftAvailable = { [weak pluginRuntime] in pluginRuntime?.available == true }
-        studioEnvironment.screenChangesAvailable = { LoomAgentScreens.tools != nil }
         studioEnvironment.compileReportingWarnings = LoomPluginPackage.compileIsolatedReportingWarnings
         let studio = AssistantStudio(environment: studioEnvironment, prepared: preparedStudio)
         self.studio = studio

@@ -121,7 +121,7 @@ final class DeveloperWorkspaceFlowTests: XCTestCase {
                 "log": .list([.record(["time": .string("12:00:00"), "text": .string("Installed"), "error": .bool(false)])]), "journal": .list([]), "notice": .string(""), "runError": .string(""),
                 "toast": toast, "flash": flash,
                 "screensAvailable": .bool(true), "screens": .list(Self.screenItems),
-                "preview": preview, "bridge": bridge,
+                "preview": preview, "bridge": bridge, "assistantAvailable": .bool(true),
                 "demos": .record(["phase": .string(demosPhase), "stale": .bool(false), "source": .string("github.com/TelegramMessenger/Loom-demo"), "done": .int(0), "total": .int(0),
                                   "sections": .list(demosPhase == "ready" ? [.record(["section": .string("Layout"), "items": .list([.record(["id": .string("layout"), "key": .string("demo:layout"), "title": .string("Stacks"), "summary": .string("VStack and HStack")])])])] : [])]),
                 "library": .record(["filter": .string("all"),

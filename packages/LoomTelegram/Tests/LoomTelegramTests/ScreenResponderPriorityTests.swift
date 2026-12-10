@@ -6,15 +6,6 @@ import LoomTelegram
 final class ScreenResponderPriorityTests: XCTestCase {
     static let legacyMedium: [String: String] = [
         "affiliate.programs": "Affiliate_PeerController",
-        "ai.access.agent": "AIAssistantSafetyController",
-        "ai.agent.edit": "AIAgentEditController",
-        "ai.agent.instructions": "AIAgentProfileController",
-        "ai.agent.profile": "AIAgentProfileController",
-        "ai.chat.profile": "AIConversationProfileController",
-        "ai.group.profile": "AIConversationProfileController",
-        "ai.routine": "AIRoutineEditorController",
-        "ai.settings": "AIAssistantSettingsController",
-        "ai.sidebar": "AIAssistantSidebarController",
         "business.chatbot": "BusinessChatbotController",
         "business.hours": "BusinessHoursController",
         "business.hours.day": "BusinessHoursController",

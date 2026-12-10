@@ -391,10 +391,8 @@ extension LoomTelegramLibraries {
         LoomFunction("premium", ["source", "openFeatures"], parameterTypes: ["string", "bool"], optional: 2, kind: .action, access: .user, example: "navigate.premium(\"settings\", true)", summary: "Shows the Telegram Premium page. Source names the feature that led there and defaults to settings. Pass true for openFeatures to show the feature details immediately."),
         LoomFunction("back", kind: .action, access: .user, example: "navigate.back()", summary: "Closes the current screen or modal. A pushed screen with `on back()` leaves without running it again, so the handler can confirm and then call navigate.back()."),
         LoomFunction("link", ["url"], parameterTypes: ["string"], kind: .action, access: .user, example: "navigate.link(\"https://telegram.org\")", summary: "Opens url in the browser after the Lockdown Mode check for links: asks first when Lockdown Mode wants that, and shows a notice instead when links are blocked."),
-        LoomFunction("aiChat", kind: .action, access: .user, example: "navigate.aiChat()", summary: "Opens the chat with the AI assistant."),
         LoomFunction("chat", ["peerId"], parameterTypes: ["string"], kind: .action, access: .app, example: "navigate.chat(peerId)", summary: "Opens the Telegram chat for the packed peer id, supplied as a decimal string. The current screen stays open until it explicitly closes."),
         LoomFunction("createChannel", kind: .action, access: .user, example: "navigate.createChannel()", summary: "Starts creating a new channel (the compose flow)."),
-        LoomFunction("aiAgentAccess", kind: .action, access: .user, example: "navigate.aiAgentAccess()", summary: "Pushes Agent Access, the list of what the AI assistant and each custom agent may reach."),
     ])
 }
 
@@ -425,64 +423,6 @@ extension LoomTelegramLibraries {
         LoomFunction("success", ["seconds"], parameterTypes: ["number"], optional: 1, kind: .action, access: .user, example: "ui.success(1.5)", summary: "Shows the success notice over the window (a check that fades after seconds, default 1), as legacy screens confirm a finished change (showModalSuccess(delay:))."),
         LoomFunction("beep", kind: .action, access: .user, example: "ui.beep()", summary: "Plays the system alert sound, as legacy screens do when Done or Return is pressed while a request is still running."),
         LoomFunction("after", ["seconds"], parameterTypes: ["number"], kind: .source, access: .user, returnType: "bool", example: "state ready = false from ui.after(5)", summary: "Source: false, then true once seconds have passed since the screen started it (one-shot; no timer runs afterwards). For gates like 'read this for 10 seconds before continuing'."),
-    ])
-}
-
-extension LoomTelegramLibraries {
-    public static let dictator = LoomLibrary(name: "dictator", summary: "Installer state and controls for the Dictator desktop app on this Mac.", functions: [
-        LoomFunction("status", kind: .source, access: .app, summary: "Source: the installed app (nil when absent), installer task and notice, assistant connection, app management availability and data folder display path."),
-        LoomFunction("install", ["event"], kind: .action, access: .app, summary: "Installs Dictator or opens its release. Replies to event before opening the release."),
-        LoomFunction("open", kind: .action, access: .app, summary: "Opens the installed Dictator app."),
-        LoomFunction("check", kind: .action, access: .app, summary: "Checks for a new Dictator release and publishes the result to status."),
-        LoomFunction("update", ["event", "build"], kind: .action, access: .app, summary: "Applies the available release if it matches build, or replies to event and opens the release when this app cannot manage installation."),
-        LoomFunction("showInFinder", ["showData"], kind: .action, access: .app, summary: "Reveals the app in Finder, or its data folder when showData is true."),
-        LoomFunction("uninstall", kind: .action, access: .app, summary: "Moves Dictator to the Trash without removing its data. Confirm before calling."),
-    ])
-}
-
-extension LoomTelegramLibraries {
-    public static let ai = LoomLibrary(name: "ai", summary: "The AI assistant (Dictator) of this Mac: its agents, routines and settings. Calls go to the local assistant service.", functions: [
-        LoomFunction("pairingStatus", kind: .source, access: .app, summary: "Source: whether the local Dictator app reports that it has paired with Telegram. Observe this while offering to approve a pending connection. Releasing the source cancels the pending request if it has not been approved."),
-        LoomFunction("acceptPairing", ["event"], kind: .action, access: .app, sensitive: .signIn, summary: "Approves the pending connection from Dictator on this Mac. Keeps the existing progress overlay while waiting. Replies with on <event>(outcome, error): outcome is paired, failed, or cancelled, and error is the display message on failure or an empty string otherwise."),
-        LoomFunction("declinePairing", kind: .action, access: .app, summary: "Declines the pending connection from Dictator when the pairing prompt is dismissed before approval. Cancels its progress and ignores later replies."),
-        LoomFunction("groupAgents", ["revision"], kind: .source, access: .app, summary: "Loads the custom agents available to add to a new assistant group. Returns a record with revision (the argument passed in), items (a list of records with numeric id and name), and error (nil on success, or the text to display when items is nil). Change revision to reload after creating an agent."),
-        LoomFunction("openAgentCreator", ["event"], kind: .action, access: .app, summary: "Opens the custom agent template picker and editor. After the agent is saved, runs `on <event>(id)` with its numeric id. Cancelling the editor sends no reply."),
-        LoomFunction("createGroup", ["event", "name", "members"], kind: .action, access: .app, summary: "Creates an assistant group with this name and ordered list of numeric agent ids. The first member leads. On success registers and opens the group's chat. Runs `on <event>(error)` with nil on success or the error text to display."),
-        LoomFunction("saveAgent", ["event", "id", "name", "instructions", "avatar"], kind: .action, access: .app, summary: "Saves the custom agent with this id (name, instructions, and avatar as [\"emoji\": e, \"palette\": n, \"shape\": n], or nil to keep the current one). Then runs `on <event>(error, agent)`: error is \"\" on success, otherwise the text to show; agent is the saved agent as a record (id, name, instructions, speed, role, routines, avatar)."),
-        LoomFunction("settings", kind: .source, access: .app, summary: "Source: the assistant's state as a record: connection (\"notRunning\", \"unreachable\" or \"connected\"), paired, online, detail (what it is doing while it starts), statusText, providerTitle, model, voice (voice messages work), appUpdate (Dictator's version line, \"\" when unknown), hasUpdate, enabled, hasDeepMemory, deepMemory, learnUsage, finishSound, lockWithMac, provider (the provider it runs, \"\" when none), hasKey and providers (a list of records: id, title, keyPage, local, signIn). Changes made with ai.set and ai.saveCredentials show at once."),
-        LoomFunction("set", ["key", "on", "event"], optional: 1, kind: .action, access: .app, summary: "Turns one assistant setting on or off: key is \"lockWithMac\", \"finishSound\" (turning it on plays the sound once), \"deepMemory\" or \"learnUsage\". ai.settings shows the new value at once. When the assistant refuses a memory setting, the value goes back and `on <event>(error)` runs with the text to show."),
-        LoomFunction("checkKey", ["event"], kind: .action, access: .app, summary: "Runs `on <event>(empty)` with true when the API key typed in the screen's secret field (secretField ai.settings.key) is empty after trimming spaces and new lines."),
-        LoomFunction("saveCredentials", ["event", "provider"], kind: .action, access: .app, summary: "Switches the assistant to provider with the API key typed in the secret field ai.settings.key, trimmed (it never passes through the document; empty keeps the saved key, or needs none for local and sign-in providers) and restarts it. Then runs `on <event>(error)`: error is \"\" on success, otherwise the text to show."),
-        LoomFunction("openHarness", ["connect"], kind: .action, access: .user, summary: "Opens Dictator, the assistant's Mac app; with connect true, at its screen for connecting to Telegram. Shows a notice when Dictator is not installed."),
-        LoomFunction("clearHistory", kind: .action, access: .app, summary: "Deletes the chat history with the assistant at once. Ask first with ui.confirm."),
-        LoomFunction("disconnect", kind: .action, access: .app, summary: "Disconnects the assistant from this account at once and turns it off. Ask first with ui.confirm."),
-        LoomFunction("saveRoutine", ["event", "routine", "title", "instructions", "everyMinutes", "nextRun", "chats"], kind: .action, access: .app, summary: "Saves a routine edited on screen. routine is the record the screen was opened with (kind \"schedule\", \"watch\" or \"hook\", id and the original fields); only the fields that differ from it are sent. everyMinutes (0 runs once) and nextRun (seconds since 1970, 0 when not set) apply to schedules and watches; chats (a list of records with id, or nil for every chat) to hooks. Then runs `on <event>(error, routine)`: error is \"\" on success, otherwise the text to show; routine is the saved routine as the same kind of record, display being its title as lists show it."),
-        LoomFunction("setAutomationPaused", ["event", "id", "paused"], kind: .action, access: .app, summary: "Pauses the assistant automation with this numeric id when paused is true and resumes it otherwise. Replies to the named handler as event(error, paused), where error is empty on success or a message to display on failure."),
-        LoomFunction("deleteAutomation", ["event", "id"], kind: .action, access: .app, summary: "Permanently deletes the assistant automation with this numeric id. Confirm first with ui.confirm. Replies to the named handler as event(error), where error is empty on success or a message to display on failure."),
-        LoomFunction("automationMarkdown", ["text"], kind: .source, access: .app, summary: "Parses automation instructions or last-run text in the app's document helper. Emits {text, spans}: text is the bounded literal until parsing finishes, then the display text. Spans is a list for Text(spans:) with supported styling and filtered links, or nil for plain text."),
-        LoomFunction("taskDetail", ["revision"], kind: .source, access: .app, summary: "Loads the background task that opened this screen. Change revision to request a fresh snapshot. Returns {revision, detail, error}; detail is nil on failure, otherwise {task, prompt, started, ended, now, attempts, steps, transcript}. Task is {id, title, status (running, finished, failed or stopped), seconds, chat, result}. Timestamps are Unix seconds. Transcript entries contain kind (text, tool or status), emoji, title, text, started, ended and elapsed seconds. An unfinished task or entry has a nil ended value. An unfinished entry also has a nil duration."),
-        LoomFunction("stopTask", ["event"], kind: .action, access: .app, summary: "Stops the background task that opened this screen. Replies with on <event>(error), where error is nil on success or the error text to display."),
-        LoomFunction("taskMarkdown", ["texts"], kind: .source, access: .app, summary: "Parses the task's prompt, transcript messages and result in the app's document helper. Emits a list in the input order; each {text, spans} record starts with bounded literal text and updates to sanitized display text with spans for Text(spans:)."),
-        LoomFunction("pickChat", ["event"], kind: .action, access: .app, summary: "Opens the assistant's chat picker. The pick runs `on <event>(chat)` with chat as [\"id\": peer id, \"title\": the chat's name, \"\" when unknown]."),
-        LoomFunction("routineEvery", ["minutes"], summary: "A routine interval as text: \"Once\" for 0, \"Every minute\", \"Every 5 minutes\", \"Every hour\", \"Every 2 hours\", \"Every day\", \"Every week\", \"Every 2 weeks\", in the app's language."),
-        LoomFunction("routineIntervals", ["kind", "current"], summary: "The intervals a routine's Repeat (kind \"schedule\") or Check (\"watch\") menu offers, as ui.menu items [\"title\": ai.routineEvery(minutes), \"id\": minutes]: schedules Once, 1, 2, 6 and 12 hours, a day and a week; watches 1, 5, 15 and 30 minutes, 1 and 3 hours and a day. current is added in order when it is not one of them."),
-        LoomFunction("writeShortcut", ["event", "description", "script"], kind: .action, access: .app, summary: "Asks the assistant to write the steps of a shortcut from description, or to change script (\"\" for a new one) as described, then checks them and asks once more to fix a problem. Runs `on <event>(error, shortcut)`: error is \"\" on success, otherwise the text to show; shortcut is [\"title\", \"icon\", \"script\", \"problem\"], problem being \"\" or what is still wrong with the steps."),
-        LoomFunction("appendShortcutStep", ["script", "line"], access: .public, summary: "script with line appended as its last line (trailing newlines of script dropped first; just line when script is empty)."),
-        LoomFunction("saveShortcut", ["event", "original", "title", "icon", "iconFileId", "script", "showInChats"], kind: .action, access: .app, summary: "Checks script and saves the shortcut in the assistant's library: original is the JSON of the shortcut being edited (\"\" for a new one), an empty title becomes one made from the steps, iconFileId is the custom emoji id of icon or nil, showInChats pins it to every chat or unpins it. Runs `on <event>(error)`: error is \"\" when saved, otherwise what is wrong with the steps."),
-        LoomFunction("deleteShortcut", ["id"], kind: .action, access: .app, summary: "Deletes the shortcut with this id from the assistant's library at once. Ask first with ui.confirm."),
-        LoomFunction("pickEmoji", ["event", "id"], kind: .action, access: .app, summary: "Opens the app's emoji picker under the element with this id. A pick runs `on <event>(emoji, fileId)`: the emoji text and, for a custom emoji, its file id (nil otherwise)."),
-    ])
-}
-
-extension LoomTelegramLibraries {
-    public static let shortcutLibrary = LoomLibrary(name: "shortcutLibrary", summary: "The AI assistant shortcut library opened for the current account and, when available, a particular assistant conversation.", functions: [
-        LoomFunction("items", kind: .source, access: .app, summary: "Watches the shortcut library. Returns saved and starters lists of records with id, title, icon, summary, pinned (shown in every chat) and needsChat (the script needs a linked Telegram chat), plus hasContents (opened from an assistant conversation) and hasChat (that conversation has a linked Telegram chat)."),
-        LoomFunction("edit", ["id", "row"], kind: .action, access: .app, summary: "Opens the shortcut editor for this id, or a new shortcut when id is nil. The row is the Loom element id to animate from."),
-        LoomFunction("run", ["id"], kind: .action, access: .app, summary: "Runs the selected shortcut in the assistant conversation that opened this library, if the conversation meets the script's chat requirements. Close the library first with ui.done."),
-        LoomFunction("setPinned", ["id", "pinned"], kind: .action, access: .app, summary: "Adds a shortcut to every assistant chat when pinned is true, saving it to the library first if it is a starter. When false, removes it from chats and keeps it in the library."),
-        LoomFunction("duplicate", ["id", "title"], kind: .action, access: .app, summary: "Saves an unpinned copy of this shortcut, including its script and icon, with the supplied title."),
-        LoomFunction("delete", ["id"], kind: .action, access: .app, summary: "Permanently deletes a saved shortcut and removes its pins from chats. Ask first with ui.confirm."),
-        LoomFunction("move", ["id", "to"], kind: .action, access: .app, summary: "Moves a saved shortcut to a zero-based position in the saved list and updates the order of pinned shortcuts to match."),
     ])
 }
 
@@ -645,17 +585,6 @@ extension LoomTelegramLibraries {
 }
 
 extension LoomTelegramLibraries {
-    public static let aiAccess = LoomLibrary(name: "aiAccess", summary: "What the AI assistant and each custom agent may see and change (Agent Access). Keys come from these sources: one per agent, and one for the general assistant.", functions: [
-        LoomFunction("list", kind: .source, access: .app, summary: "Source: [\"general\": access, \"agents\": [access]], where an access record is [\"id\", \"key\", \"name\", \"level\", \"folders\"]: level is \"full\", \"ask\" or \"readOnly\", folders the number of chosen folders (0: all chats). Agents arrive from the assistant service; the list updates when any access changes."),
-        LoomFunction("get", ["key"], kind: .source, access: .app, summary: "Source: the access with this key as [\"level\", \"allChats\"] (allChats: no folder chosen). Updates when it changes."),
-        LoomFunction("folders", ["key"], kind: .source, access: .app, summary: "Source: the account's chat folders as [\"id\" (\"folder.<id>\"), \"folderId\", \"title\" (emoji and name), \"on\" (chosen for this key)]. Updates when folders or the access change."),
-        LoomFunction("setLevel", ["key", "level"], kind: .action, access: .app, sensitive: .security, summary: "Sets what the agent may change: level is \"full\", \"ask\" or \"readOnly\". The sources update at once."),
-        LoomFunction("setFolders", ["key", "folders"], kind: .action, access: .app, sensitive: .security, summary: "Sets the folders the agent may see: a list of folder records from aiAccess.folders (their folderId is used); an empty list means all chats. The sources update at once."),
-        LoomFunction("open", ["key", "name"], kind: .action, access: .app, summary: "Pushes the access screen for this key, titled name."),
-    ])
-}
-
-extension LoomTelegramLibraries {
     public static let proxy = LoomLibrary(name: "proxy", summary: "The app's proxy servers. Every function changes how the app connects, so only app-shipped screens may call them.", sensitive: .connection, functions: [
         LoomFunction("settings", kind: .source, access: .app, summary: "Proxy preferences with enabled, selectedKind (nil without a saved selection), serverCount and calls."),
         LoomFunction("servers", kind: .source, access: .app, summary: "Distinct saved servers in stored order, preceded by the active server if absent. Each record has an opaque id, kind, host, numeric port, Web address (empty for other kinds), selected, active, network (waitingForNetwork, connecting, updating or online for the active server, otherwise nil), availability (checking, unavailable, available or nil) and round-trip seconds when available."),
@@ -728,8 +657,8 @@ extension LoomTelegramLibraries {
 }
 
 extension LoomTelegramLibraries {
-    public static let loomdev = LoomLibrary(name: "loomdev", summary: "The Loom Developer workspace: add-on projects in development folders, their files, running them in the app as development plugins, the errors, the log and the access journal, and the AI Assistant sidebar. Only the bundled workspace screen may call it.", functions: [
-        LoomFunction("state", kind: .source, access: .app, summary: "Provides the workspace as a record: templates (kind, title, summary), projects (key, name, pluginID, linked, installed, running), project (the open project or an empty record: key, name, pluginID, folder, files with path and current, file, dirty, installed, enabled, phase stopped/installing/running/failed, access full/user, grants with id, required, allowed and reason, manifestName, manifestID, version, author, entries, points, catalog, tree (the project navigator rows: kind group or file, id, path, name, depth, icon, current), kind (addon or screen) and, for a screen, kindTitle, overridden, draft (saved but not applied), canRevert and readOnly), screens (Telegram's bundled screens: id, key, group, note, overridden, locked), screenGroups (group, count, current, items), screensAvailable, demos (phase empty/loading/ready/failed, stale, source, done, total, sections with section and items: id, key, title, summary), library (filter, items with id, name, kind, category, summary, selected; selected with id, name, signature, summary, example, trust), preview (available for screens and demos, error, blocked (the permission title while it waits), state with name and value, events with index, time, name and args, tree with index, depth, kind, id, frame, layers and flags), diagnostics (file, line, column, message, location), issues (diagnostics grouped by file: file, name, icon, count, items), log (time, text, error), journal (time, permission, operation, allowed), runError, notice and assistant (nil until known, else Dictator, the agent the AI Assistant sidebar runs on: supported (this Mac can run it: Apple silicon and macOS 14 or later), installed, running, enabled (connected to Telegram), ready (the sidebar chat works), task (\"\", checking, downloading, installing, quitting or removing), progress (download percent) and error (the last install failure, or \"\"))."),
+    public static let loomdev = LoomLibrary(name: "loomdev", summary: "The Loom Developer workspace: add-on projects in development folders, their files, running them in the app as development plugins, the errors, the log and the access journal, and the AI Assistant panel when the app provides one. Only the bundled workspace screen may call it.", functions: [
+        LoomFunction("state", kind: .source, access: .app, summary: "Provides the workspace as a record: templates (kind, title, summary), projects (key, name, pluginID, linked, installed, running), project (the open project or an empty record: key, name, pluginID, folder, files with path and current, file, dirty, installed, enabled, phase stopped/installing/running/failed, access full/user, grants with id, required, allowed and reason, manifestName, manifestID, version, author, entries, points, catalog, tree (the project navigator rows: kind group or file, id, path, name, depth, icon, current), kind (addon or screen) and, for a screen, kindTitle, overridden, draft (saved but not applied), canRevert and readOnly), screens (Telegram's bundled screens: id, key, group, note, overridden, locked), screenGroups (group, count, current, items), screensAvailable, demos (phase empty/loading/ready/failed, stale, source, done, total, sections with section and items: id, key, title, summary), library (filter, items with id, name, kind, category, summary, selected; selected with id, name, signature, summary, example, trust), preview (available for screens and demos, error, blocked (the permission title while it waits), state with name and value, events with index, time, name and args, tree with index, depth, kind, id, frame, layers and flags), diagnostics (file, line, column, message, location), issues (diagnostics grouped by file: file, name, icon, count, items), log (time, text, error), journal (time, permission, operation, allowed), runError, notice and assistantAvailable (the app provides the AI Assistant panel)."),
         LoomFunction("newProject", ["kind", "name"], kind: .action, access: .app, summary: "Creates a project from the template kind with the display name, in the workspace's Projects folder, and opens it."),
         LoomFunction("openProject", ["key"], kind: .action, access: .app, summary: "Opens the project with this key (its folder path) and its plugin.json."),
         LoomFunction("closeProject", kind: .action, access: .app, summary: "Returns to the project list; a running project keeps running."),
@@ -779,7 +708,6 @@ extension LoomTelegramLibraries {
         LoomFunction("copyToolSetup", ["client"], kind: .action, access: .app, summary: "Copies the line that connects an AI tool to Telegram over MCP: client is \"claudeCode\", \"codex\" or \"json\" (an mcpServers entry for other tools)."),
         LoomFunction("addToClaude", kind: .action, access: .app, summary: "Adds Telegram as an MCP server to Claude Desktop's configuration, keeping its other servers."),
         LoomFunction("clearLog", kind: .action, access: .app, summary: "Empties the run log."),
-        LoomFunction("dictator", ["action"], kind: .action, access: .app, summary: "Gets Dictator ready for the AI Assistant sidebar: \"install\" downloads and installs it (progress arrives in assistant.task), \"open\" opens the installed app so it can connect, \"settings\" shows the Dictator page from Settings over the workspace."),
     ])
 }
 
@@ -952,32 +880,6 @@ extension LoomTelegramLibraries {
 }
 
 extension LoomTelegramLibraries {
-    public static let aiProfile = LoomLibrary(name: "aiProfile", summary: "Profiles of AI assistant chats and agent groups, shown in the AI profile modal or pushed in the sidebar. Every function reads or changes the user's AI chats, so only app-shipped screens may use them.", functions: [
-        LoomFunction("chat", ["id"], kind: .source, access: .app, summary: "Source: the AI chat with this conversation id as a record: ready, title, main (the main chat, which can't be moved or deleted), project (\"\" for none), projects (every project name), pinned, chatList, peer (the chat is tied to a Telegram chat, so agents can join it), agents (records with id, name, detail and avatar, an agentAvatar: image name; the agents tied to the chat), candidates (records with title and id: the custom agents that can still join) and known (how many custom agents exist). The profile closes itself when the chat is deleted."),
-        LoomFunction("renameChat", ["id"], kind: .action, access: .app, summary: "Asks for a new title for the chat and renames it."),
-        LoomFunction("openChat", ["id"], kind: .action, access: .app, summary: "Closes the profile and opens the chat."),
-        LoomFunction("deleteChat", ["id"], kind: .action, access: .app, summary: "Closes the profile and deletes the chat with the agent's memory of it. Ask first with ui.confirm."),
-        LoomFunction("setPinned", ["id", "on"], kind: .action, access: .app, summary: "Pins or unpins the chat."),
-        LoomFunction("setChatList", ["id", "on"], kind: .action, access: .app, summary: "Shows the chat in the Telegram chat list, or hides it."),
-        LoomFunction("move", ["id", "project"], kind: .action, access: .app, summary: "Moves the chat into the named project; \"\" takes it out of its project."),
-        LoomFunction("newProject", ["id"], kind: .action, access: .app, summary: "Asks for a project name, creates the project and moves the chat into it."),
-        LoomFunction("openAgent", ["id"], kind: .action, access: .app, summary: "Opens the profile of the custom agent with this id, pushed onto the same profile stack."),
-        LoomFunction("addAgent", ["id", "agent"], kind: .action, access: .app, summary: "Ties the custom agent to the chat's Telegram chat; shows an alert if that fails."),
-        LoomFunction("removeAgent", ["id", "agent"], kind: .action, access: .app, summary: "Unties the custom agent from the chat's Telegram chat; shows an alert if that fails. Ask first with ui.confirm."),
-        LoomFunction("group", ["id"], kind: .source, access: .app, summary: "Source: the agent group with this id as a record: ready, name, avatar (an agentAvatar: image name), members (records with id, name, role, avatar and known; the first one is the lead), known (how many custom agents exist), candidates (records with title and id: agents not in the group), maximum (most members a group can have), discuss, summary, saving (a change is being saved), chat (the group has a chat) and chatList. The profile closes itself when the group is deleted."),
-        LoomFunction("reloadGroup", ["id"], kind: .action, access: .app, summary: "Reloads the group when the screen comes back from a member's profile opened with openMember; does nothing otherwise. Call it from `on reappear()`."),
-        LoomFunction("renameGroup", ["id"], kind: .action, access: .app, summary: "Asks for a new group name and saves it."),
-        LoomFunction("openGroupChat", ["id"], kind: .action, access: .app, summary: "Closes the profile and opens the group's chat."),
-        LoomFunction("deleteGroup", ["id"], kind: .action, access: .app, summary: "Deletes the group and its chat (the agents stay) and closes the profile. Ask first with ui.confirm."),
-        LoomFunction("setMembers", ["id", "members"], kind: .action, access: .app, summary: "Saves the group's members, a list of agent ids with the lead first; an empty list does nothing."),
-        LoomFunction("setDiscuss", ["id", "on"], kind: .action, access: .app, summary: "Turns the group's discussion round on or off."),
-        LoomFunction("setSummary", ["id", "on"], kind: .action, access: .app, summary: "Turns the lead summary on or off."),
-        LoomFunction("setGroupChatList", ["id", "on"], kind: .action, access: .app, summary: "Shows the group's chat in the Telegram chat list, or hides it; creates the chat entry when there is none yet."),
-        LoomFunction("openMember", ["id", "agent"], kind: .action, access: .app, summary: "Opens a member's agent profile, pushed onto the same profile stack."),
-    ])
-}
-
-extension LoomTelegramLibraries {
     public static let device = LoomLibrary(name: "device", summary: "This device as the account's other sessions see it.", functions: [
         LoomFunction("systemName", kind: .source, access: .user, summary: "Source: the system model name of this Mac, which other sessions show when no custom name is set."),
         LoomFunction("rename", ["name"], kind: .action, access: .app, summary: "Saves the name other sessions show for this device (spaces collapsed, cut to the limit); an empty name goes back to the system name. The session list refreshes once the screen has closed."),
@@ -986,7 +888,7 @@ extension LoomTelegramLibraries {
 
 extension LoomTelegramLibraries {
     public static let lockdown = LoomLibrary(name: "lockdown", summary: "Lockdown Mode: an extreme, optional protection with a rule (allow, ask or never) per kind of content or action.", functions: [
-        LoomFunction("state", kind: .source, access: .user, summary: "Source: enabled (Lockdown Mode is on) and rules, a list in category order of records with id (the category: nonContactChats, bots, media, automaticMedia, riskyFiles, links, miniApps, webEmbeds, webPayments, advancedWebFeatures, rareImageFormats, destructiveActions, assistant), supported (the rules it offers: allow, ask, never) and selected (the index of its current rule in supported). Follows every change."),
+        LoomFunction("state", kind: .source, access: .user, summary: "Source: enabled (Lockdown Mode is on) and rules, a list in category order of records with id (the category: nonContactChats, bots, media, automaticMedia, riskyFiles, links, miniApps, webEmbeds, webPayments, advancedWebFeatures, rareImageFormats, destructiveActions), supported (the rules it offers: allow, ask, never) and selected (the index of its current rule in supported). Follows every change."),
         LoomFunction("privacy", kind: .source, access: .app, summary: "Source: loaded (false until the account's privacy settings arrive; they load only while Lockdown Mode is on) and contactsOnly (calls, group invites and chats from non-contacts are limited to contacts)."),
         LoomFunction("setEnabled", ["on"], kind: .action, access: .app, sensitive: .security, summary: "Turns Lockdown Mode on (after its feature intro, or an alert that can also limit calls and messages to contacts) or off (after a confirmation)."),
         LoomFunction("setRule", ["category", "rule"], kind: .action, access: .app, sensitive: .security, summary: "Sets the rule (allow, ask or never) of a category; blocking rare image formats takes effect at once."),
@@ -2519,34 +2421,6 @@ extension LoomTelegramLibraries {
 }
 
 extension LoomTelegramLibraries {
-    public static let assistantSidebar = LoomLibrary(name: "assistantSidebar", summary: "The assistant sidebar for this account, including its conversations, projects, custom agents, groups, automations, background tasks and hooks.", functions: [
-        LoomFunction("state", kind: .source, access: .app, summary: "Publishes the current conversation id, conversations, project names, search matches, agents, tasks, automations, hooks and group support for this account."),
-        LoomFunction("search", ["query"], kind: .action, access: .app, summary: "Updates the sidebar's search results using the assistant's local conversation index. An empty query clears the results."),
-        LoomFunction("animating", kind: .source, access: .app, summary: "Source: a record keyed by the avatar key of every sidebar row whose animated emoji avatar is playing, each with the value true."),
-        LoomFunction("playAvatar", ["avatar"], kind: .action, access: .app, summary: "Starts the one-time animated emoji avatar of the sidebar row with this avatar key unless it is already playing."),
-        LoomFunction("saveLayout", ["collapsed", "order"], kind: .action, access: .app, summary: "Saves collapsed section and project keys and the ordered section names as the user's assistant sidebar preferences."),
-        LoomFunction("symbol", ["name", "size", "maxWidth", "color"], access: .public, summary: "Returns the image name and native width and height of a sidebar SF Symbol at the given point size and theme color, shrinking oversized glyphs to maxWidth when positive. A missing symbol has zero width and height."),
-        LoomFunction("dragSection", ["section", "dy", "ended", "visible"], kind: .action, access: .app, summary: "Measures the dragged header, pointer displacement, visible header positions and list end. Sends the measurements to sectionDrag while moving, then the section key and last measurements to sectionDrop."),
-        LoomFunction("request", ["operation", "item", "value"], optional: 2, kind: .action, access: .app, summary: "Performs a sidebar operation on the supplied item id or project name. Operations are newChat, temporary, openChat, openAgent, shortcuts, askName, addProject, removeProject, rename, renameGroup, move, pin, chatList, agentChatList, profile, agentProfile, newGroup, editAgent, agentRemovalInfo, deleteAgent, deleteChat, deleteGroup, deleteRecents, showTask, stopTask, retryTask, removeTask, clearTasks, showAutomation, pauseAutomation, removeAutomation, showHook, pauseHook and removeHook. For shortcuts, pass the id of its anchor element or omit it to use the sidebar Shortcuts row. Confirm deletions first. askName replies to nameEntered, addProject to projectAdded, agentRemovalInfo to removalInfo, and request errors to sidebarError."),
-    ])
-}
-
-extension LoomTelegramLibraries {
-    public static let assistantTab = LoomLibrary(name: "assistantTab", summary: "The Telegram AI Assistant tab's visibility in the sidebar and the floating assistant switch above its tab bar.", functions: [
-        LoomFunction("presentation", ["enabled"], kind: .source, access: .app, summary: "When enabled, publishes floatingAvailable and floatingShown as the floating assistant becomes available or changes visibility, and bottomInset in points for the containing tab bar."),
-        LoomFunction("onStage", ["enabled"], kind: .source, access: .app, summary: "When enabled, publishes true when the AI Assistant tab appears and false when it leaves the sidebar."),
-        LoomFunction("setTabShown", ["shown"], kind: .action, access: .app, summary: "Marks whether opening an assistant conversation should remember it as the chat selected by the AI Assistant tab."),
-        LoomFunction("setFloatingShown", ["shown"], kind: .action, access: .app, summary: "Updates the user's persisted floating assistant preference when the floating assistant is available."),
-    ])
-}
-
-extension LoomTelegramLibraries {
-    public static let aiFloating = LoomLibrary(name: "aiFloating", summary: "The floating assistant bubble's live face, ring and badges.", functions: [
-        LoomFunction("bubble", kind: .source, access: .app, summary: "Source: a record with duck (the animated duck replaces the glass bubble), deform (the bubble is being stretched while it moves), face (-1 duck, 0 sparkles, 1 chat avatar, 2 reply, 3 busy indicator), eager (the reply face pulses), snap (the next face change is instant), busyHold (the busy indicator stays shown after its face leaves), ring (the activity ring is mounted, and leaves with a 0.25 s exit fade), live (the ring is red for a live transcript), unread and selected (badge counts)."),
-    ])
-}
-
-extension LoomTelegramLibraries {
     public static let storyLink = LoomLibrary(name: "storyLink", summary: "The story editor's link sticker form: validates the address, loads the webpage preview and hands the finished link back to the editor that opened the modal.", functions: [
         LoomFunction("url", ["address"], summary: "The normalized link for a typed address (https:// is added when no scheme is given; only http, https and tonsite with a host and no credentials or whitespace are accepted), or \"\" when the address is not a valid link."),
         LoomFunction("preview", ["url"], kind: .source, access: .app, summary: "Source: the webpage preview for a normalized url, or null while url is \"\". The link being edited publishes its saved preview at once; any other url waits 0.45 s, then asks Telegram for the webpage (8 s limit) and publishes a record with url, found (false when there is no preview), site, headline, summary, hasImage, visible, below, large (the preview's own options) and revision, then again with hasImage true once the thumbnail arrives."),
@@ -2567,24 +2441,6 @@ extension LoomTelegramLibraries {
         LoomFunction("state", kind: .source, access: .app, summary: "Publishes the destination channel title and avatar, the configured number of boosts per Premium gift, ready (true), and the account's visible assigned slots in their original order. Each slot has a row id, integer slot, source peerId, avatar, title, cooldownUntil (Unix seconds, zero when absent), and localized expirationDate."),
         LoomFunction("apply", ["event", "slots"], kind: .action, access: .app, summary: "Moves the given integer boost slots to the destination channel supplied when the modal was opened. Replies on event with true after Telegram accepts the reassignment, or false if it cannot apply the slots."),
         LoomFunction("celebrate", kind: .action, access: .app, summary: "Plays the boost reassignment confetti over the account window after a successful reassignment."),
-    ])
-}
-
-extension LoomTelegramLibraries {
-    public static let aiAgentProfile = LoomLibrary(name: "aiAgentProfile", summary: "Profile of a custom AI assistant agent: its identity, routines, settings, groups and deletion. Every function reads or modifies the user's local assistant agents, so only app-shipped screens may use them.", functions: [
-        LoomFunction("state", kind: .source, access: .app, summary: "Source: the custom agent profile as a record: ready, id, name, role, avatar (an agentAvatar: image name), animation (an agentAvatarAnim: media key while an animated emoji sticker is playing, or \"\"), instructionsPreview (first 140 trimmed characters with newlines replaced by spaces, or \"\"), speed (\"auto\", \"fast\", or \"deep\"), access (human-readable access summary), chatList (shown in the Telegram chat list), loaded (true once the first profile fetch completes), routines (records with key, title, desc, symbol, iconWidth, paused, isHook), groups (records with id, name, avatar, memberCount, isLead, onlyMember), and loadError (non-empty once if the initial profile fetch fails)."),
-        LoomFunction("message", kind: .action, access: .app, summary: "Closes the profile and opens the direct chat with this custom agent."),
-        LoomFunction("edit", kind: .action, access: .app, summary: "Pushes the agent identity editor (avatar, name and instructions) onto the profile navigation stack."),
-        LoomFunction("openRoutine", ["key"], kind: .action, access: .app, summary: "Pushes the routine editor for the routine identified by key onto the profile navigation stack."),
-        LoomFunction("toggleRoutine", ["event", "key"], kind: .action, access: .app, summary: "Pauses or resumes the routine identified by key, updating the list optimistically and refreshing from the assistant. On failure, calls `on <event>(error)` with the error text."),
-        LoomFunction("removeRoutine", ["event", "key"], kind: .action, access: .app, summary: "Removes the routine identified by key; ask first with ui.confirm. Updates the list optimistically and refreshes from the assistant. On failure, calls `on <event>(error)` with the error text."),
-        LoomFunction("addRoutine", kind: .action, access: .app, summary: "Closes the profile and opens the agent's chat prefilled with a routine creation draft."),
-        LoomFunction("editInstructions", kind: .action, access: .app, summary: "Pushes the agent instructions editor onto the profile navigation stack."),
-        LoomFunction("setSpeed", ["event", "speed"], kind: .action, access: .app, summary: "Saves a new response speed (\"auto\", \"fast\", or \"deep\") for the custom agent. On failure, calls `on <event>(error)` with the error text."),
-        LoomFunction("openAccess", kind: .action, access: .app, summary: "Pushes the agent's access permissions screen onto the profile navigation stack and updates the access summary when changed."),
-        LoomFunction("toggleChatList", kind: .action, access: .app, summary: "Toggles whether this agent's conversation is shown in the Telegram chat list."),
-        LoomFunction("openGroup", ["id"], kind: .action, access: .app, summary: "Opens the profile of the agent group with this numeric id."),
-        LoomFunction("delete", ["event"], kind: .action, access: .app, summary: "Permanently deletes this custom agent and closes the profile; ask first with ui.confirm. On failure, calls `on <event>(error)` with the error text."),
     ])
 }
 
@@ -4000,9 +3856,9 @@ extension LoomTelegramLibraries {
 
 extension LoomTelegramLibraries {
     public static let settingsRoot = LoomLibrary(name: "settingsRoot", summary: "The settings root (AccountViewController): the account header, the section list with icons and badges, account switching.", functions: [
-        LoomFunction("state", kind: .source, access: .app, summary: "Settings model with ready, image generation g, optional header (title, formatted phone, username, emoji status, native media and story counts), accounts (identity, title, test and verification flags, native marks, unread count), eligible bots (identity, icon, activation and disclaimer flags), proxy (enabled, online), wallet balance and formatted amount, decimal separator, Stars (units, total), optional nanotons, update text, Dictator status, feature availability and theme capabilities."),
+        LoomFunction("state", kind: .source, access: .app, summary: "Settings model with ready, image generation g, optional header (title, formatted phone, username, emoji status, native media and story counts), accounts (identity, title, test and verification flags, native marks, unread count), eligible bots (identity, icon, activation and disclaimer flags), proxy (enabled, online), wallet balance and formatted amount, decimal separator, Stars (units, total), optional nanotons, update text, feature availability and theme capabilities."),
         LoomFunction("destination", kind: .source, access: .app, summary: "The open controller as a screen id record, an ownProfile or businessChat record for native controllers, or nil."),
-        LoomFunction("open", ["id"], kind: .action, access: .app, summary: "Opens a section by row id (info, info-avatar, info-status, setStatus, setProfileColor, set2Fa, addAccount, account:<id>, stories, wallet, bot:<peerId>, proxy, general, notifications, privacy, data, sessions, appearance, language, stickers, filters, update, passport, premium, stars, ton, business, gift, faq, ask, dictator, about, headerEdit, headerQr), as the legacy row's action. headerEdit opens the account editor and headerQr the QR Studio."),
+        LoomFunction("open", ["id"], kind: .action, access: .app, summary: "Opens a section by row id (info, info-avatar, info-status, setStatus, setProfileColor, set2Fa, addAccount, account:<id>, stories, wallet, bot:<peerId>, proxy, general, notifications, privacy, data, sessions, appearance, language, stickers, filters, update, passport, premium, stars, ton, business, gift, faq, ask, about, headerEdit, headerQr), as the legacy row's action. headerEdit opens the account editor and headerQr the QR Studio."),
         LoomFunction("menu", ["id"], kind: .action, access: .app, summary: "Shows the context menu of a row: account:<id> has Open in Window and Remove Account, and info-avatar has Open Photo when there is a story."),
         LoomFunction("search", ["focused", "query", "responder"], parameterTypes: ["bool", "string", "bool"], kind: .action, access: .app, summary: "Reports the state of the Settings search field: whether it is focused, the text typed in it (empty when it is not focused) and whether its text input is the first responder. The settingsSearch results follow it, and the search screen analytics start and stop with focus."),
         LoomFunction("searchResponder", ["responder"], parameterTypes: ["bool"], kind: .action, access: .app, summary: "Tells the host the search field's text input gained or lost the first responder, so that arrow keys edit the text and Escape clears the field while it is typing."),
@@ -4389,11 +4245,9 @@ extension LoomTelegramLibraries {
         aiStyle,
         archive,
         appupdate,
-        ai,
         calls,
         groupcall,
         reactions,
-        aiAccess,
         proxy,
         peers,
         liteMode,
@@ -4403,7 +4257,6 @@ extension LoomTelegramLibraries {
         loomdev,
         notifications,
         privacySecurity,
-        aiProfile,
         device,
         lockdown,
         savedTag,
@@ -4455,7 +4308,6 @@ extension LoomTelegramLibraries {
         collectible,
         richTextCompose,
         recentActions,
-        shortcutLibrary,
         aiStylePreview,
         storyStealthMode,
         aboutFeature,
@@ -4467,7 +4319,6 @@ extension LoomTelegramLibraries {
         premiumBoarding,
         premiumFeatures,
         channelAdmin,
-        dictator,
         wallpaperPicker,
         session,
         sessions,
@@ -4545,13 +4396,9 @@ extension LoomTelegramLibraries {
         auctionBid,
         auctionList,
         giveaway,
-        assistantSidebar,
-        assistantTab,
-        aiFloating,
         boostReassign,
         storyLink,
         starWithdraw,
-        aiAgentProfile,
         editTheme,
         groupEmojiPack,
         groupStickerSet,

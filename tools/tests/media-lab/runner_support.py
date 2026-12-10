@@ -22,7 +22,6 @@ def diagnostics(repo, output, run=subprocess.run):
         ("phase-one-scope", [sys.executable, str(repo / "tools/tests/media-production/test_phase1_scope.py")]),
         ("native-fault", [sys.executable, str(repo / "tools/tests/media-lab/test_native_fault.py")]),
         ("terminal-video", [sys.executable, str(repo / "tools/tests/media-production/run-terminal-video.py")]),
-        ("assistant-media", [sys.executable, str(repo / "tools/tests/media-production/run-assistant.py")]),
         ("avatar-conversion", [sys.executable, str(repo / "tools/tests/avatar-conversion/run.py")]),
         ("preview-contract", [sys.executable, str(repo / "tools/tests/media-production/run-preview-contract.py")]),
         ("reviewed-callers", [sys.executable, str(repo / "tools/tests/media-production/run-reviewed-callers.py")]),

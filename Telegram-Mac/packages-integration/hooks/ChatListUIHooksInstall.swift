@@ -29,9 +29,6 @@ extension ChatController: @retroactive ChatListChatController {
 
 private let crashReportStore = CrashReportStore(handledKey: "crashReports.handledUntil." + ApiEnvironment.prefix)
 
-private let harnessBundleIdentifier = "org.telegram.agent-harness"
-private let harnessCrashReportStore = CrashReportStore(handledKey: "crashReports.teleharness.handledUntil." + ApiEnvironment.prefix, processName: "Dictator", formerNames: ["Teleharness"], bundleIdentifier: harnessBundleIdentifier)
-
 private var crashReportSource: String {
     #if APP_STORE
     return "appstore"
@@ -48,10 +45,9 @@ private var crashReportSource: String {
     #endif
 }
 
-private func crashReportIcon(bundleIdentifier: String? = nil) -> CGImage? {
+private func crashReportIcon() -> CGImage? {
     var rect = NSMakeRect(0, 0, 60, 60)
-    let image = bundleIdentifier.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSApp.applicationIconImage
-    return image?.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+    return NSApp.applicationIconImage?.cgImage(forProposedRect: &rect, context: nil, hints: nil)
 }
 
 private func sendCrashReports(_ reports: [CrashReport], caption: String, context: AccountContext) {
@@ -78,27 +74,17 @@ func mapChatListInAppLink(_ link: inAppLink) -> ChatListInAppLink {
 }
 
 func makeChatListCrashReportCard(_ context: any AccountContextProtocol) -> Signal<ChatListCrashReportCard?, NoError> {
-    return combineLatest(crashReportStore.reports, harnessCrashReportStore.reports) |> deliverOnMainQueue |> map { reports, harnessReports -> ChatListCrashReportCard? in
-        if let newest = reports.first {
-            let title = reports.count == 1 ? L.crashReport.cardTitle : L.crashReport.cardTitleTimes(reports.count)
-            let caption = L.crashReport.caption(newest.appVersion, newest.buildVersion, crashReportSource)
-            return ChatListCrashReportCard(id: newest.incidentId, title: title, info: L.crashReport.cardInfo, icon: crashReportIcon(), action: {
-                crashReportStore.markHandled(reports)
-                sendCrashReports(reports, caption: caption, context: context.concrete)
-            }, dismiss: {
-                crashReportStore.markHandled(reports)
-            })
-        }
-        guard let newest = harnessReports.first else {
+    return crashReportStore.reports |> deliverOnMainQueue |> map { reports -> ChatListCrashReportCard? in
+        guard let newest = reports.first else {
             return nil
         }
-        let title = L.chatListUI.hooksInstallDictatorQuitUnexpectedly(harnessReports.count)
-        let caption = L.chatListUI.hooksInstallDictatorCrashReport(newest.appVersion, newest.buildVersion)
-        return ChatListCrashReportCard(id: newest.incidentId, title: title, info: L.crashReport.cardInfo, icon: crashReportIcon(bundleIdentifier: harnessBundleIdentifier), action: {
-            harnessCrashReportStore.markHandled(harnessReports)
-            sendCrashReports(harnessReports, caption: caption, context: context.concrete)
+        let title = reports.count == 1 ? L.crashReport.cardTitle : L.crashReport.cardTitleTimes(reports.count)
+        let caption = L.crashReport.caption(newest.appVersion, newest.buildVersion, crashReportSource)
+        return ChatListCrashReportCard(id: newest.incidentId, title: title, info: L.crashReport.cardInfo, icon: crashReportIcon(), action: {
+            crashReportStore.markHandled(reports)
+            sendCrashReports(reports, caption: caption, context: context.concrete)
         }, dismiss: {
-            harnessCrashReportStore.markHandled(harnessReports)
+            crashReportStore.markHandled(reports)
         })
     }
 }

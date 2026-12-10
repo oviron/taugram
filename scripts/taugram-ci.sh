@@ -18,7 +18,6 @@ commands:
   sign-app <app_path>
   verify-app <app_path> <archs>
   package-dmg <app_path> <out_dir> <arch_slug> [name]
-  build-dictator
   local-build [debug|archive]
 EOF
     exit 2
@@ -106,12 +105,6 @@ check_static() {
     fi
     if [ -s scripts/telegram-ios-taugram.patch ]; then
         git -C submodules/telegram-ios apply --reverse --check "$ROOT_DIR/scripts/telegram-ios-taugram.patch"
-    fi
-    if [ -f scripts/taugram-dictator-patch.sh ]; then
-        sh scripts/taugram-dictator-patch.sh apply
-    fi
-    if [ -s scripts/dictator-taugram.patch ]; then
-        git -C tools/agent-harness apply --reverse --check "$ROOT_DIR/scripts/dictator-taugram.patch"
     fi
     if [ -x tools/l10n ]; then
         python3 -B tools/l10n gen --check --check-translations
@@ -273,10 +266,6 @@ local_build() {
     else
         sh scripts/taugram-core-patch.sh apply
     fi
-    if [ -f scripts/taugram-dictator-patch.sh ]; then
-        sh scripts/taugram-dictator-patch.sh apply
-    fi
-
     XCODE_MAJOR="$(printf '%s\n' "$XCODE_INFO" | awk '/^Xcode /{split($2,a,"."); print a[1]}')"
     if [ -n "$XCODE_MAJOR" ] && [ "$XCODE_MAJOR" -ge 27 ] && [ -x scripts/xcode27.sh ]; then
         sh scripts/xcode27.sh apply
@@ -350,18 +339,6 @@ local_build() {
     esac
 }
 
-build_dictator() {
-    prepare_submodules
-    if [ -f scripts/taugram-dictator-patch.sh ]; then
-        sh scripts/taugram-dictator-patch.sh apply
-    fi
-    resolve_sign_identity
-    if [ -d "$HOME/.cargo/bin" ]; then
-        export PATH="$HOME/.cargo/bin:$PATH"
-    fi
-    CODESIGN_IDENTITY="$SIGN_IDENTITY" "$ROOT_DIR/tools/agent-harness/build.sh"
-}
-
 CMD="${1:-}"
 [ -n "$CMD" ] || usage
 shift || true
@@ -375,7 +352,6 @@ case "$CMD" in
     sign-app) [ "$#" -eq 1 ] || usage; sign_app "$1" ;;
     verify-app) [ "$#" -eq 2 ] || usage; verify_app "$1" "$2" ;;
     package-dmg) [ "$#" -eq 3 ] || [ "$#" -eq 4 ] || usage; package_dmg "$@" ;;
-    build-dictator) build_dictator "$@" ;;
     local-build) local_build "$@" ;;
     *) usage ;;
 esac

@@ -74,8 +74,6 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
-	<key>NSAudioCaptureUsageDescription</key>
-	<string>Telegram records the sound of your calls on this Mac when you turn on call summaries for the AI Assistant.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>We need access to your camera so that you can record video messages.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
