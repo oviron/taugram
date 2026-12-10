@@ -506,6 +506,9 @@ jobs:
 
       - name: Remove release signing keychain
         if: always()
+        # `security remove-trusted-cert` can wait forever for an authorization prompt on hosted runners.
+        timeout-minutes: 5
+        continue-on-error: true
         run: |
           if [ -n "${TAUGRAM_SIGN_KEYCHAIN:-}" ]; then
             if [ -f "$RUNNER_TEMP/taugram-keychains.txt" ]; then
@@ -519,7 +522,8 @@ jobs:
             fi
             security delete-keychain "$TAUGRAM_SIGN_KEYCHAIN" || true
           fi
-          if [ -n "${TAUGRAM_SIGN_TRUSTED_CERT:-}" ] && [ -f "$TAUGRAM_SIGN_TRUSTED_CERT" ]; then
+          # Hosted runners are thrown away after the job, so the admin trust setting only needs undoing on self-hosted ones.
+          if [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ] && [ -n "${TAUGRAM_SIGN_TRUSTED_CERT:-}" ] && [ -f "$TAUGRAM_SIGN_TRUSTED_CERT" ]; then
             sudo -n security remove-trusted-cert -d "$TAUGRAM_SIGN_TRUSTED_CERT" || true
           fi
           rm -f "$RUNNER_TEMP/taugram-signing.p12" "$RUNNER_TEMP/taugram-signing.pem" "$RUNNER_TEMP/taugram-keychains.txt" "$RUNNER_TEMP/taugram-signing-probe"
