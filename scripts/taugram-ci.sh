@@ -17,7 +17,7 @@ commands:
   check-loom
   sign-app <app_path>
   verify-app <app_path> <archs>
-  package-dmg <app_path> <out_dir> <arch_slug>
+  package-dmg <app_path> <out_dir> <arch_slug> [name]
   build-dictator
   local-build [debug|archive]
 EOF
@@ -46,8 +46,12 @@ xcconfig_value() {
 }
 
 append_update_settings() {
-    local repo="${TAU_UPDATE_REPO:-}" tag="${TAU_RELEASE_TAG:-}" key="${TAU_UPDATE_PUBLIC_KEY:-}"
-    if [ -z "$repo$tag$key" ]; then
+    local repo="${TAU_UPDATE_REPO:-}" tag="${TAU_RELEASE_TAG:-}" key="${TAU_UPDATE_PUBLIC_KEY:-}" variant="${TAU_BUILD_VARIANT:-}"
+    if [ -n "$variant" ] && { ! [[ "$variant" =~ ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$ ]] || [[ "-$variant-" == *--* || "-$variant-" == *-arm64-* || "-$variant-" == *-universal-* ]]; }; then
+        echo "error: TAU_BUILD_VARIANT must be lowercase letters, digits and dashes" >&2
+        exit 1
+    fi
+    if [ -z "$repo$tag$key$variant" ]; then
         return
     fi
     if [ -n "$repo" ] && ! [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]]; then
@@ -66,6 +70,9 @@ append_update_settings() {
         printf 'TAU_UPDATE_REPO = %s\n' "$repo"
         printf 'TAU_RELEASE_TAG = %s\n' "$tag"
         printf 'TAU_UPDATE_PUBLIC_KEY = %s\n' "$(xcconfig_value "$key")"
+        if [ -n "$variant" ]; then
+            printf 'TAU_BUILD_VARIANT = %s\n' "$variant"
+        fi
     } >> Telegram-Mac/secrets.xcconfig
 }
 
@@ -216,7 +223,11 @@ package_dmg() {
     ARCH_SLUG="$3"
     VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
     BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")
-    NAME="Taugram-${VERSION}-${BUILD}-${ARCH_SLUG}"
+    NAME="${4:-Taugram-${VERSION}-${BUILD}-${ARCH_SLUG}}"
+    if ! [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]]; then
+        echo "error: invalid package name $NAME" >&2
+        exit 1
+    fi
     STAGING="$(mktemp -d "${TMPDIR:-/tmp}/taugram-dmg.XXXXXX")"
     trap 'rm -rf "$STAGING"' RETURN
     mkdir -p "$OUT_DIR"
@@ -363,7 +374,7 @@ case "$CMD" in
     check-loom) check_loom "$@" ;;
     sign-app) [ "$#" -eq 1 ] || usage; sign_app "$1" ;;
     verify-app) [ "$#" -eq 2 ] || usage; verify_app "$1" "$2" ;;
-    package-dmg) [ "$#" -eq 3 ] || usage; package_dmg "$1" "$2" "$3" ;;
+    package-dmg) [ "$#" -eq 3 ] || [ "$#" -eq 4 ] || usage; package_dmg "$@" ;;
     build-dictator) build_dictator "$@" ;;
     local-build) local_build "$@" ;;
     *) usage ;;

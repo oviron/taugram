@@ -10,6 +10,7 @@ public enum Configuration : String {
     case updateRepository = "TauUpdateRepository"
     case releaseTag = "TauReleaseTag"
     case updatePublicKey = "TauUpdatePublicKey"
+    case buildVariant = "TauBuildVariant"
 
     public static func value(for key: Configuration) -> String? {
         guard let value = Bundle.main.infoDictionary?[key.rawValue] as? String else {

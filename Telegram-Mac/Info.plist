@@ -108,6 +108,8 @@
 	<string>${TAU_API_HASH}</string>
 	<key>TauApiId</key>
 	<string>${TAU_API_ID}</string>
+	<key>TauBuildVariant</key>
+	<string>${TAU_BUILD_VARIANT}</string>
 	<key>TauReleaseTag</key>
 	<string>${TAU_RELEASE_TAG}</string>
 	<key>TauUpdatePublicKey</key>

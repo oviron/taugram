@@ -330,8 +330,11 @@ public func TauSettingsController(context: any AccountContextProtocol) -> ViewCo
         case "mcpLog":
             getController?()?.navigationController?.push(TauMCPLogController(context: context))
         case "mcpToken":
-            TauMCPServer.shared.regenerateToken()
-            showModalText(for: window, text: L.tau.settingsMCPTokenRevoked)
+            if TauMCPServer.shared.regenerateToken() {
+                showModalText(for: window, text: L.tau.settingsMCPTokenRevoked)
+            } else {
+                showModalText(for: window, text: L.tau.mcpStatusFailed("Keychain"))
+            }
         case "dangerousEnabled":
             TauSettings.shared.update { $0.withToggled(\.dangerousFeaturesEnabled) }
         case "dangerousReview":

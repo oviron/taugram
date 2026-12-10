@@ -183,6 +183,124 @@ final class TauUpdateCoreTests: XCTestCase {
         XCTAssertNil(TauReleaseAssets.selectZip(names: ["A.zip", "B.zip"], arch: "arm64"))
     }
 
+    func testSelectsZipForBuildVariant() {
+        let names = [
+            "Taugram-13.4.0-283670-arm64.dmg",
+            "Taugram-13.4.0-283670-arm64.zip",
+            "Taugram-13.4.0-283670-arm64-no-dictator.dmg",
+            "Taugram-13.4.0-283670-arm64-no-dictator.zip",
+            "SHA256SUMS",
+        ]
+        XCTAssertEqual(TauReleaseAssets.selectZip(names: names, arch: "arm64"), "Taugram-13.4.0-283670-arm64.zip")
+        XCTAssertEqual(TauReleaseAssets.selectZip(names: names, arch: "arm64", variant: ""), "Taugram-13.4.0-283670-arm64.zip")
+        XCTAssertEqual(TauReleaseAssets.selectZip(names: names, arch: "arm64", variant: "no-dictator"), "Taugram-13.4.0-283670-arm64-no-dictator.zip")
+        XCTAssertNil(TauReleaseAssets.selectZip(names: names, arch: "x86_64", variant: "no-dictator"))
+        XCTAssertNil(TauReleaseAssets.selectZip(names: ["Taugram-13.4.0-283670-arm64.zip"], arch: "arm64", variant: "no-dictator"))
+        XCTAssertNil(TauReleaseAssets.selectZip(names: ["Taugram-13.4.0-283670.zip"], arch: "arm64", variant: "no-dictator"))
+        XCTAssertNil(TauReleaseAssets.selectZip(names: ["Taugram-13.4.0-283670-arm64-no-dictator.zip"], arch: "arm64"))
+        XCTAssertNil(TauReleaseAssets.selectZip(names: ["Taugram-13.4.0-283670-arm64-other.zip"], arch: "arm64", variant: "no-dictator"))
+        XCTAssertEqual(TauReleaseAssets.selectZip(names: ["Taugram-13.4.0-283670-arm64-x86_64-no-dictator.zip", "Taugram-13.4.0-283670-arm64-x86_64.zip"], arch: "x86_64", variant: "no-dictator"), "Taugram-13.4.0-283670-arm64-x86_64-no-dictator.zip")
+        XCTAssertNil(TauReleaseAssets.selectZip(names: names, arch: "arm64", variant: "No Dictator"))
+        XCTAssertNil(TauReleaseAssets.selectZip(names: names, arch: "arm64", variant: "arm64"))
+    }
+
+    func testZipVariantNames() {
+        XCTAssertEqual(TauReleaseAssets.variant(ofZip: "Taugram-13.4.0-283670-arm64.zip"), "")
+        XCTAssertEqual(TauReleaseAssets.variant(ofZip: "Taugram-13.4.0-283670-arm64-x86_64.zip"), "")
+        XCTAssertEqual(TauReleaseAssets.variant(ofZip: "Taugram-13.4.0-283670-arm64-no-dictator.zip"), "no-dictator")
+        XCTAssertEqual(TauReleaseAssets.variant(ofZip: "Taugram-13.4.0-283670-x86_64-no-dictator.zip"), "no-dictator")
+        XCTAssertEqual(TauReleaseAssets.variant(ofZip: "Taugram-13.4.0-283670-arm64-x86_64-no-dictator.zip"), "no-dictator")
+        XCTAssertNil(TauReleaseAssets.variant(ofZip: "Taugram-13.2.0-283468.zip"))
+        XCTAssertNil(TauReleaseAssets.variant(ofZip: "Taugram-13.4.0-283670-arm64.dmg"))
+        XCTAssertEqual(TauReleaseAssets.zipName(base: "Taugram-13.4.0-283670-arm64", variant: ""), "Taugram-13.4.0-283670-arm64.zip")
+        XCTAssertEqual(TauReleaseAssets.zipName(base: "Taugram-13.4.0-283670-arm64", variant: "no-dictator"), "Taugram-13.4.0-283670-arm64-no-dictator.zip")
+        for value in ["no-dictator", "lite", "v2"] {
+            XCTAssertTrue(TauReleaseAssets.isValidVariant(value), value)
+        }
+        for value in ["", "-x", "x-", "a--b", "No", "a b", "a.b", "arm64", "universal", "x86_64", "lite-arm64", "arm64-lite", "a-universal-b", String(repeating: "a", count: 33)] {
+            XCTAssertFalse(TauReleaseAssets.isValidVariant(value), value)
+        }
+    }
+
+    func testConfigBuildVariant() {
+        let key = "4aR8GHDObX5D4gQrHCd+0w8qsWkuxlWs/xImpf9iRV8="
+        let standard = TauUpdateConfig(info: ["TauUpdateRepository": "owner/repo", "TauUpdatePublicKey": key])
+        let empty = TauUpdateConfig(info: ["TauUpdateRepository": "owner/repo", "TauUpdatePublicKey": key, "TauBuildVariant": ""])
+        let variant = TauUpdateConfig(info: ["TauUpdateRepository": "owner/repo", "TauUpdatePublicKey": key, "TauBuildVariant": "no-dictator"])
+        let invalid = TauUpdateConfig(info: ["TauUpdateRepository": "owner/repo", "TauUpdatePublicKey": key, "TauBuildVariant": "$(TAU_BUILD_VARIANT)"])
+        XCTAssertEqual(standard.variant, "")
+        XCTAssertEqual(standard, empty)
+        XCTAssertEqual(variant.variant, "no-dictator")
+        XCTAssertNotEqual(standard, variant)
+        XCTAssertTrue(variant.canInstall)
+        XCTAssertTrue(invalid.variantInvalid)
+        XCTAssertFalse(invalid.canInstall)
+        XCTAssertNotEqual(invalid, standard)
+    }
+
+    func testParsesSigningIdentities() {
+        let output = """
+          1) 0123456789ABCDEF0123456789ABCDEF01234567 "Taugram Local Signing"
+          2) 89abcdef0123456789abcdef0123456789abcdef "Apple Development: Someone (TEAM123456)"
+          3) 0123456789ABCDEF0123456789ABCDEF01234567 "Taugram Local Signing"
+          4) 0123 "Broken"
+             3 valid identities found
+        """
+        XCTAssertEqual(TauResign.parseIdentities(output), [
+            TauSigningIdentity(sha1: "0123456789ABCDEF0123456789ABCDEF01234567", name: "Taugram Local Signing"),
+            TauSigningIdentity(sha1: "89ABCDEF0123456789ABCDEF0123456789ABCDEF", name: "Apple Development: Someone (TEAM123456)"),
+        ])
+        XCTAssertEqual(TauResign.parseIdentities("     0 valid identities found"), [])
+        XCTAssertEqual(TauResign.parseIdentities(""), [])
+    }
+
+    func testResignDecision() {
+        let sha1 = "0123456789ABCDEF0123456789ABCDEF01234567"
+        let local = [TauSigningIdentity(sha1: sha1, name: "Taugram Local Signing")]
+        XCTAssertEqual(TauResign.decide(running: .certificate(sha1), candidateMatchesRunning: false, identities: local), .resign(sha1))
+        XCTAssertEqual(TauResign.decide(running: .certificate(sha1.lowercased()), candidateMatchesRunning: false, identities: local), .resign(sha1))
+        XCTAssertEqual(TauResign.decide(running: .certificate(sha1), candidateMatchesRunning: true, identities: local), .keep)
+        XCTAssertEqual(TauResign.decide(running: .certificate(sha1), candidateMatchesRunning: false, identities: []), .skip)
+        XCTAssertEqual(TauResign.decide(running: .certificate("89ABCDEF0123456789ABCDEF0123456789ABCDEF"), candidateMatchesRunning: false, identities: local), .skip)
+        XCTAssertEqual(TauResign.decide(running: .certificate("not-a-hash"), candidateMatchesRunning: false, identities: local), .skip)
+        XCTAssertEqual(TauResign.decide(running: .adHoc, candidateMatchesRunning: false, identities: local), .keep)
+        XCTAssertEqual(TauResign.decide(running: .team("TEAM123456"), candidateMatchesRunning: false, identities: local), .keep)
+        XCTAssertEqual(TauResign.decide(running: .unknown, candidateMatchesRunning: false, identities: local), .keep)
+        XCTAssertTrue(TauResign.needsIdentities(running: .certificate(sha1), candidateMatchesRunning: false))
+        XCTAssertFalse(TauResign.needsIdentities(running: .certificate(sha1), candidateMatchesRunning: true))
+        XCTAssertFalse(TauResign.needsIdentities(running: .adHoc, candidateMatchesRunning: false))
+        XCTAssertFalse(TauResign.needsIdentities(running: .team("TEAM123456"), candidateMatchesRunning: false))
+    }
+
+    func testResignSigningOrder() {
+        let paths = [
+            "Contents",
+            "Contents/MacOS/Taugram",
+            "Contents/Info.plist",
+            "Contents/Frameworks/libswift_Concurrency.dylib",
+            "Contents/Frameworks/Sparkle.framework",
+            "Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate",
+            "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app",
+            "Contents/XPCServices/TaugramSpeech.xpc",
+            "Contents/PlugIns/TelegramShare.appex",
+            "Contents/Resources/en.lproj",
+            "Contents/Resources/script.sh",
+            "Contents/Resources/../evil.dylib",
+        ]
+        XCTAssertEqual(TauResign.signingOrder(paths), [
+            "Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate",
+            "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app",
+            "Contents/Frameworks/Sparkle.framework",
+            "Contents/Frameworks/libswift_Concurrency.dylib",
+            "Contents/PlugIns/TelegramShare.appex",
+            "Contents/XPCServices/TaugramSpeech.xpc",
+        ])
+        XCTAssertEqual(TauResign.codesignArguments(identity: "0123456789ABCDEF0123456789ABCDEF01234567", path: "/tmp/Taugram.app"), [
+            "--force", "--sign", "0123456789ABCDEF0123456789ABCDEF01234567", "--timestamp=none",
+            "--preserve-metadata=identifier,entitlements,flags,runtime", "/tmp/Taugram.app",
+        ])
+    }
+
     private static func trusted(_ path: String) -> TauFolderInfo? {
         if path == "/Applications" {
             return TauFolderInfo(owner: 0, group: 80, permissions: 0o775, acl: "drwxrwxr-x  root  admin  /Applications\n 0: group:everyone deny delete")

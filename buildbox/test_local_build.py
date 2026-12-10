@@ -81,6 +81,30 @@ class LocalBuildTests(unittest.TestCase):
                          "TAU_UPDATE_REPO = owner/repo\nTAU_RELEASE_TAG = v13.4.0-283670-r4\n"
                          "TAU_UPDATE_PUBLIC_KEY = 4aR8GHDObX5D4gQrHCd+0w8qsWkuxl/$()/$()xImpf9iRV8A=\n")
 
+        r_variant = subprocess.run(
+            ["bash", "scripts/taugram-ci.sh", "prepare-secrets"],
+            cwd=repo,
+            env=dict(base_env, CI="true", TELEGRAM_API_ID="12345", TELEGRAM_API_HASH="0123456789abcdef0123456789abcdef",
+                     TAU_UPDATE_REPO="owner/repo", TAU_RELEASE_TAG="v13.4.0-283670-r5",
+                     TAU_UPDATE_PUBLIC_KEY="4aR8GHDObX5D4gQrHCd+0w8qsWkuxl//xImpf9iRV8A=", TAU_BUILD_VARIANT="no-dictator"),
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r_variant.returncode, 0, r_variant.stderr)
+        self.assertEqual(secrets.read_text(), "TAU_API_ID = 12345\nTAU_API_HASH = 0123456789abcdef0123456789abcdef\n"
+                         "TAU_UPDATE_REPO = owner/repo\nTAU_RELEASE_TAG = v13.4.0-283670-r5\n"
+                         "TAU_UPDATE_PUBLIC_KEY = 4aR8GHDObX5D4gQrHCd+0w8qsWkuxl/$()/$()xImpf9iRV8A=\n"
+                         "TAU_BUILD_VARIANT = no-dictator\n")
+
+        for bad_variant in ("No-Dictator", "-x", "x-", "a--b", "a b", "a/b", "lite-arm64", "universal"):
+            r_bad_variant = subprocess.run(
+                ["bash", "scripts/taugram-ci.sh", "prepare-secrets"],
+                cwd=repo,
+                env=dict(base_env, CI="true", TELEGRAM_API_ID="12345", TELEGRAM_API_HASH="0123456789abcdef0123456789abcdef",
+                         TAU_BUILD_VARIANT=bad_variant),
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(r_bad_variant.returncode, 0, bad_variant)
+
         r_bad = subprocess.run(
             ["bash", "scripts/taugram-ci.sh", "prepare-secrets"],
             cwd=repo,
@@ -165,6 +189,12 @@ class LocalBuildTests(unittest.TestCase):
 
         dmg = out_dir / "Taugram-13.4.0-283670-arm64.dmg"
         self.assertTrue(dmg.is_file())
+
+        named = subprocess.run(["bash", "scripts/taugram-ci.sh", "package-dmg", str(app), str(out_dir), "arm64", "Taugram-13.4.0-283670-arm64-no-dictator"], cwd=repo, capture_output=True, text=True)
+        self.assertEqual(named.returncode, 0, named.stdout + named.stderr)
+        self.assertTrue((out_dir / "Taugram-13.4.0-283670-arm64-no-dictator.dmg").is_file())
+        bad_name = subprocess.run(["bash", "scripts/taugram-ci.sh", "package-dmg", str(app), str(out_dir), "arm64", "../x"], cwd=repo, capture_output=True, text=True)
+        self.assertNotEqual(bad_name.returncode, 0)
         verify_dmg = subprocess.run(["hdiutil", "verify", str(dmg)], capture_output=True, text=True)
         self.assertEqual(verify_dmg.returncode, 0, verify_dmg.stdout + verify_dmg.stderr)
 

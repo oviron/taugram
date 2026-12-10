@@ -164,17 +164,27 @@ private struct TauMCPKeychain {
         return String(data: data, encoding: .utf8)
     }
 
-    static func write(_ token: String) {
+    @discardableResult
+    static func write(_ token: String) -> Bool {
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
-        SecItemDelete(base as CFDictionary)
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(token.utf8),
+        ]
+        let status = SecItemUpdate(base as CFDictionary, attributes as CFDictionary)
+        if status == errSecSuccess {
+            return true
+        }
+        guard status == errSecItemNotFound else {
+            return false
+        }
         var query = base
         query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         query[kSecValueData as String] = Data(token.utf8)
-        SecItemAdd(query as CFDictionary, nil)
+        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
     }
 }
 
@@ -312,18 +322,35 @@ public final class TauMCPServer {
     private init() {
     }
 
+    private let tokenLock = NSLock()
+    private var cachedToken: String?
+
     public var token: String {
+        self.tokenLock.lock()
+        defer { self.tokenLock.unlock() }
+        if let token = self.cachedToken {
+            return token
+        }
         if let token = TauMCPKeychain.read() {
+            self.cachedToken = token
             return token
         }
         let token = tauMCPRandomToken()
-        TauMCPKeychain.write(token)
+        if TauMCPKeychain.write(token) {
+            self.cachedToken = token
+        }
         return token
     }
 
-    public func regenerateToken() {
-        TauMCPKeychain.write(tauMCPRandomToken())
-        self.log("token", detail: "regenerated", ok: true)
+    @discardableResult
+    public func regenerateToken() -> Bool {
+        let token = tauMCPRandomToken()
+        self.tokenLock.lock()
+        let stored = TauMCPKeychain.write(token)
+        self.cachedToken = stored ? token : nil
+        self.tokenLock.unlock()
+        self.log("token", detail: stored ? "regenerated" : "keychain write failed", ok: stored)
+        return stored
     }
 
     public var log: Signal<[TauMCPLogEntry], NoError> {

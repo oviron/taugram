@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       target_ref:
-        description: Branch, tag, or SHA to build
+        description: Branch, tag, or SHA to build (default the selected branch)
         required: false
-        default: master
+        default: ''
         type: string
       configuration:
         description: Build configuration
@@ -63,9 +63,13 @@ jobs:
     name: Release (${{ inputs.configuration || 'Beta' }}, ${{ inputs.archs || 'arm64' }}, ${{ inputs.runner || 'macos-26' }})
     runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","macOS","ARM64"]') || fromJSON('"macos-26"') }}
     timeout-minutes: 180
-    concurrency:
-      group: release-publish-${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || (inputs.publish_release == true && inputs.release_tag) || github.run_id }}
-      cancel-in-progress: false
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      build: ${{ steps.meta.outputs.build }}
+      name: ${{ steps.meta.outputs.name }}
+      variant: ${{ steps.tag.outputs.variant }}
+      sha: ${{ steps.tag.outputs.sha }}
     env:
       BUILD_CONFIGURATION: ${{ inputs.configuration || 'Beta' }}
       TARGET_ARCHS: ${{ inputs.archs || 'arm64' }}
@@ -152,8 +156,83 @@ jobs:
             echo "Release tag $TAG is not v<version>-<build>[-rN]" >&2
             exit 1
           fi
+          if [ -d packages/LocalAgent ]; then
+            VARIANT=""
+          else
+            VARIANT="no-dictator"
+          fi
+          if [ -n "$VARIANT" ] && [ "$PUBLISH" = "1" ] && [ "$TARGET_ARCHS" != "arm64" ]; then
+            echo "The $VARIANT build is published for arm64 only" >&2
+            exit 1
+          fi
           echo "TAU_RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "TAU_BUILD_VARIANT=$VARIANT" >> "$GITHUB_ENV"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare release signing identity
+        env:
+          SIGN_P12_B64: ${{ secrets.TAUGRAM_SIGN_P12_B64 }}
+          SIGN_P12_PASS: ${{ secrets.TAUGRAM_SIGN_P12_PASS }}
+        run: |
+          if [ -z "$SIGN_P12_B64" ] || [ -z "$SIGN_P12_PASS" ]; then
+            echo "Release signing certificate is not configured; signing ad hoc"
+            echo "TAUGRAM_SIGN_IDENTITY=-" >> "$GITHUB_ENV"
+            echo "TAUGRAM_SIGN_NAME=" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          NAME="Taugram Local Signing"
+          KEYCHAIN="$RUNNER_TEMP/taugram-signing.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+          P12="$RUNNER_TEMP/taugram-signing.p12"
+          CERT="$RUNNER_TEMP/taugram-signing.pem"
+          echo "::add-mask::$KEYCHAIN_PASS"
+          security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"$//' > "$RUNNER_TEMP/taugram-keychains.txt"
+          echo "TAUGRAM_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$SIGN_P12_B64" | base64 --decode > "$P12"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          if ! security import "$P12" -k "$KEYCHAIN" -P "$SIGN_P12_PASS" -f pkcs12 -T /usr/bin/codesign >/dev/null; then
+            rm -f "$P12"
+            echo "Could not import the release signing certificate" >&2
+            exit 1
+          fi
+          rm -f "$P12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN" >/dev/null
+          KEYCHAINS=()
+          while IFS= read -r item; do
+            [ -n "$item" ] && KEYCHAINS+=("$item")
+          done < "$RUNNER_TEMP/taugram-keychains.txt"
+          security list-keychains -d user -s "$KEYCHAIN" "${KEYCHAINS[@]}"
+          security find-certificate -c "$NAME" -p "$KEYCHAIN" > "$CERT"
+          if security find-identity -v -p codesigning "$KEYCHAIN" | grep -qF "\"$NAME\""; then
+            echo "The release signing certificate is already trusted"
+          elif [ "$RUNNER_CHOICE" = "self-hosted" ]; then
+            echo "::warning::The release signing certificate is not trusted on this self-hosted runner; trust it once in Keychain Access"
+          elif sudo -n security add-trusted-cert -d -r trustRoot -p codeSign -k "$KEYCHAIN" "$CERT"; then
+            echo "TAUGRAM_SIGN_TRUSTED_CERT=$CERT" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Could not mark the release signing certificate as trusted for code signing"
+          fi
+          HASHES="$(security find-identity -p codesigning "$KEYCHAIN" | awk -v name="\"$NAME\"" '$1 ~ /^[0-9]+\)$/ && length($2) == 40 { rest = $0; sub(/^[^"]*/, "", rest); sub(/[[:space:]]+\(.*$/, "", rest); if (rest == name) print toupper($2) }' | sort -u)"
+          if [ "$(printf '%s\n' "$HASHES" | grep -c .)" != "1" ]; then
+            echo "Expected exactly one \"$NAME\" identity in the release signing keychain" >&2
+            exit 1
+          fi
+          PROBE="$RUNNER_TEMP/taugram-signing-probe"
+          cp /usr/bin/true "$PROBE"
+          if ! codesign --force --sign "$HASHES" --timestamp=none "$PROBE"; then
+            echo "The \"$NAME\" identity cannot sign code on this runner" >&2
+            exit 1
+          fi
+          codesign -dvv "$PROBE" 2>&1 | grep -qx "Authority=$NAME"
+          rm -f "$PROBE"
+          echo "Release builds will be signed with \"$NAME\" ($HASHES)"
+          echo "TAUGRAM_SIGN_IDENTITY=$HASHES" >> "$GITHUB_ENV"
+          echo "TAUGRAM_SIGN_NAME=$NAME" >> "$GITHUB_ENV"
 
       - name: Configure API credentials and run static checks
         env:
@@ -391,7 +470,10 @@ jobs:
           check TauUpdateRepository "$TAU_UPDATE_REPO"
           check TauUpdatePublicKey "$TAU_UPDATE_PUBLIC_KEY"
           check TauReleaseTag "$TAG"
+          check TauBuildVariant "$TAU_BUILD_VARIANT"
+          ARCH_SLUG="$(printf '%s' "$TARGET_ARCHS" | tr ' ' '-')"
           echo "tag=${TAG:-v${VERSION}-${BUILD}}" >> "$GITHUB_OUTPUT"
+          echo "name=Taugram-${VERSION}-${BUILD}-${ARCH_SLUG}${TAU_BUILD_VARIANT:+-${TAU_BUILD_VARIANT}}" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
 
@@ -399,73 +481,59 @@ jobs:
         id: package
         run: |
           APP=".ci-output/Taugram.app"
+          NAME="${{ steps.meta.outputs.name }}"
           bash scripts/taugram-ci.sh sign-app "$APP"
           bash scripts/taugram-ci.sh verify-app "$APP" "$TARGET_ARCHS"
-          bash scripts/taugram-ci.sh package-dmg "$APP" ".ci-output" "${{ steps.cache-keys.outputs.arch }}"
-          NAME="Taugram-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.build }}-${{ steps.cache-keys.outputs.arch }}"
+          if [ -n "$TAU_BUILD_VARIANT" ]; then
+            bash scripts/taugram-ci.sh package-dmg "$APP" ".ci-output" "${{ steps.cache-keys.outputs.arch }}" "$NAME"
+          else
+            bash scripts/taugram-ci.sh package-dmg "$APP" ".ci-output" "${{ steps.cache-keys.outputs.arch }}"
+          fi
+          [ -f ".ci-output/${NAME}.dmg" ]
           rm -f ".ci-output/${NAME}.zip"
           /usr/bin/ditto -c -k --keepParent "$APP" ".ci-output/${NAME}.zip"
           CHECK="$(mktemp -d)"
           /usr/bin/ditto -x -k ".ci-output/${NAME}.zip" "$CHECK"
           [ "$(ls -A "$CHECK")" = "Taugram.app" ]
           /usr/bin/codesign --verify --deep --strict "$CHECK/Taugram.app"
-          for key in TauUpdateRepository TauUpdatePublicKey TauReleaseTag; do
+          if [ -n "$TAUGRAM_SIGN_NAME" ]; then
+            /usr/bin/codesign -dvv "$CHECK/Taugram.app" 2>&1 | grep -qx "Authority=$TAUGRAM_SIGN_NAME"
+          fi
+          for key in TauUpdateRepository TauUpdatePublicKey TauReleaseTag TauBuildVariant; do
             [ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$CHECK/Taugram.app/Contents/Info.plist" 2>/dev/null || true)" = "$(/usr/libexec/PlistBuddy -c "Print :$key" "$APP/Contents/Info.plist" 2>/dev/null || true)" ]
           done
           rm -rf "$CHECK"
 
+      - name: Remove release signing keychain
+        if: always()
+        run: |
+          if [ -n "${TAUGRAM_SIGN_KEYCHAIN:-}" ]; then
+            if [ -f "$RUNNER_TEMP/taugram-keychains.txt" ]; then
+              KEYCHAINS=()
+              while IFS= read -r item; do
+                [ -n "$item" ] && [ "$item" != "$TAUGRAM_SIGN_KEYCHAIN" ] && KEYCHAINS+=("$item")
+              done < "$RUNNER_TEMP/taugram-keychains.txt"
+              if [ "${#KEYCHAINS[@]}" -gt 0 ]; then
+                security list-keychains -d user -s "${KEYCHAINS[@]}" || true
+              fi
+            fi
+            security delete-keychain "$TAUGRAM_SIGN_KEYCHAIN" || true
+          fi
+          if [ -n "${TAUGRAM_SIGN_TRUSTED_CERT:-}" ] && [ -f "$TAUGRAM_SIGN_TRUSTED_CERT" ]; then
+            sudo -n security remove-trusted-cert -d "$TAUGRAM_SIGN_TRUSTED_CERT" || true
+          fi
+          rm -f "$RUNNER_TEMP/taugram-signing.p12" "$RUNNER_TEMP/taugram-signing.pem" "$RUNNER_TEMP/taugram-keychains.txt" "$RUNNER_TEMP/taugram-signing-probe"
+
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.package.outputs.name }}
+          name: ${{ steps.meta.outputs.name }}
           path: |
-            .ci-output/${{ steps.package.outputs.name }}.dmg
-            .ci-output/${{ steps.package.outputs.name }}.zip
+            .ci-output/${{ steps.meta.outputs.name }}.dmg
+            .ci-output/${{ steps.meta.outputs.name }}.zip
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
-
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAUGRAM_UPDATE_SIGNING_KEY: ${{ secrets.TAUGRAM_UPDATE_SIGNING_KEY }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          BUILD: ${{ steps.meta.outputs.build }}
-          NAME: ${{ steps.package.outputs.name }}
-        run: |
-          OUT=".ci-output"
-          for attempt in 1 2 3 4 5; do
-            rm -rf "$OUT/previous" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" "$OUT/published"
-            mkdir -p "$OUT/previous" "$OUT/published"
-            EXISTS=0
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              EXISTS=1
-              ASSET_NAMES="$(gh release view "$TAG" --json assets -q '.assets[].name')"
-              if printf '%s\n' "$ASSET_NAMES" | grep -qx SHA256SUMS; then
-                gh release download "$TAG" -p SHA256SUMS -p SHA256SUMS.sig -D "$OUT/previous"
-              fi
-            fi
-            TAUGRAM_UPDATE_PUBLIC_KEY="$TAU_UPDATE_PUBLIC_KEY" xcrun swift buildbox/taugram-sign-sums.swift "$OUT" "${NAME}.dmg" "${NAME}.zip"
-            if [ "$EXISTS" = "1" ]; then
-              gh release upload "$TAG" "$OUT/${NAME}.dmg" "$OUT/${NAME}.zip" --clobber
-              gh release upload "$TAG" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" --clobber
-            else
-              REVISION="${TAG#v${VERSION}-${BUILD}}"
-              REVISION="${REVISION#-}"
-              gh release create "$TAG" "$OUT/${NAME}.dmg" "$OUT/${NAME}.zip" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" --title "Taugram ${VERSION} (${BUILD})${REVISION:+ ${REVISION}}" --generate-notes || continue
-            fi
-            sleep $((RANDOM % 20 + 10))
-            gh release download "$TAG" -p SHA256SUMS -p SHA256SUMS.sig -D "$OUT/published" || continue
-            if cmp -s "$OUT/SHA256SUMS" "$OUT/published/SHA256SUMS" && cmp -s "$OUT/SHA256SUMS.sig" "$OUT/published/SHA256SUMS.sig"; then
-              echo "Published $TAG with a signed SHA256SUMS"
-              exit 0
-            fi
-            echo "SHA256SUMS on $TAG was replaced by another job; merging again"
-          done
-          echo "Could not publish a consistent SHA256SUMS for $TAG" >&2
-          exit 1
 
       - name: Upload CI build logs and timings
         if: always()
@@ -476,3 +544,136 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
+
+  publish:
+    name: Publish ${{ needs.release.outputs.name }}
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
+    runs-on: macos-26
+    timeout-minutes: 30
+    concurrency:
+      group: release-publish-${{ needs.release.outputs.tag }}
+      cancel-in-progress: false
+    env:
+      TAU_UPDATE_PUBLIC_KEY: 4aR8GHDObX5D4gQrHCd+0w8qsWkuxlWs/xImpf9iRV8=
+
+    steps:
+      - name: Checkout signing script
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: buildbox
+          sparse-checkout-cone-mode: true
+
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.release.outputs.name }}
+          path: .ci-output
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAUGRAM_UPDATE_SIGNING_KEY: ${{ secrets.TAUGRAM_UPDATE_SIGNING_KEY }}
+          TAG: ${{ needs.release.outputs.tag }}
+          VERSION: ${{ needs.release.outputs.version }}
+          BUILD: ${{ needs.release.outputs.build }}
+          NAME: ${{ needs.release.outputs.name }}
+          VARIANT: ${{ needs.release.outputs.variant }}
+          SHA: ${{ needs.release.outputs.sha }}
+        run: |
+          OUT=".ci-output"
+          test -f "$OUT/${NAME}.dmg"
+          test -f "$OUT/${NAME}.zip"
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          related() {
+            git merge-base --is-ancestor "$1" "$SHA" || git merge-base --is-ancestor "$SHA" "$1"
+          }
+          if TAG_SHA="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")"; then
+            if ! related "$TAG_SHA"; then
+              echo "Tag $TAG points to $TAG_SHA, which is unrelated to the build commit $SHA" >&2
+              exit 1
+            fi
+          fi
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$OUT/previous" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" "$OUT/published"
+            mkdir -p "$OUT/previous" "$OUT/published"
+            EXISTS=0
+            DRAFT=false
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              EXISTS=1
+              DRAFT="$(gh release view "$TAG" --json isDraft -q .isDraft)"
+              if [ "$DRAFT" = "true" ]; then
+                TARGET="$(gh release view "$TAG" --json targetCommitish -q .targetCommitish)"
+                TARGET_SHA="$(git rev-parse -q --verify "$TARGET^{commit}" || git rev-parse -q --verify "refs/remotes/origin/$TARGET^{commit}" || true)"
+                if [ -z "$TARGET_SHA" ] || ! related "$TARGET_SHA"; then
+                  echo "Draft $TAG targets '$TARGET', which is unrelated to the build commit $SHA" >&2
+                  exit 1
+                fi
+              fi
+              ASSET_NAMES="$(gh release view "$TAG" --json assets -q '.assets[].name')"
+              if printf '%s\n' "$ASSET_NAMES" | grep -qx SHA256SUMS; then
+                gh release download "$TAG" -p SHA256SUMS -p SHA256SUMS.sig -D "$OUT/previous"
+              fi
+              LISTED=""
+              if [ -f "$OUT/previous/SHA256SUMS" ]; then
+                LISTED="$(awk '{ name = $2; sub(/^\*/, "", name); print name }' "$OUT/previous/SHA256SUMS")"
+                API_URL="$(gh release view "$TAG" --json apiUrl -q .apiUrl)"
+                gh api --paginate "$API_URL/assets" --jq '.[] | [.name, ((.digest // "") | sub("^sha256:"; ""))] | @tsv' > "$OUT/previous/digests.tsv"
+                while read -r listed asset; do
+                  asset="${asset#\*}"
+                  case "$asset" in
+                    "${NAME}.dmg"|"${NAME}.zip") continue ;;
+                  esac
+                  digest="$(awk -F '\t' -v name="$asset" '$1 == name { print tolower($2) }' "$OUT/previous/digests.tsv")"
+                  if [ -z "$digest" ] || [ "$digest" != "$(printf '%s' "$listed" | tr 'A-F' 'a-f')" ]; then
+                    echo "$asset is listed in the signed SHA256SUMS of $TAG but is missing or different on the release; rerun the publish job that built it" >&2
+                    exit 1
+                  fi
+                done < "$OUT/previous/SHA256SUMS"
+              fi
+              while IFS= read -r asset; do
+                case "$asset" in
+                  "${NAME}.dmg"|"${NAME}.zip") continue ;;
+                  *.dmg|*.zip) ;;
+                  *) continue ;;
+                esac
+                if ! printf '%s\n' "$LISTED" | grep -qxF "$asset"; then
+                  echo "$asset is on $TAG but missing from its signed SHA256SUMS; repair the release before publishing more builds into it" >&2
+                  exit 1
+                fi
+              done <<< "$ASSET_NAMES"
+            fi
+            TAUGRAM_UPDATE_PUBLIC_KEY="$TAU_UPDATE_PUBLIC_KEY" xcrun swift buildbox/taugram-sign-sums.swift "$OUT" "${NAME}.dmg" "${NAME}.zip"
+            if [ "$EXISTS" = "1" ]; then
+              gh release upload "$TAG" "$OUT/${NAME}.dmg" "$OUT/${NAME}.zip" --clobber
+              gh release upload "$TAG" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" --clobber
+            else
+              REVISION="${TAG#v${VERSION}-${BUILD}}"
+              REVISION="${REVISION#-}"
+              DRAFT_FLAG=()
+              if [ -n "$VARIANT" ]; then
+                DRAFT_FLAG=(--draft)
+                DRAFT=true
+              fi
+              gh release create "$TAG" "$OUT/${NAME}.dmg" "$OUT/${NAME}.zip" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" "${DRAFT_FLAG[@]}" --target "$SHA" --title "Taugram ${VERSION} (${BUILD})${REVISION:+ ${REVISION}}" --generate-notes || continue
+            fi
+            sleep $((RANDOM % 20 + 10))
+            gh release download "$TAG" -p SHA256SUMS -p SHA256SUMS.sig -D "$OUT/published" || continue
+            if cmp -s "$OUT/SHA256SUMS" "$OUT/published/SHA256SUMS" && cmp -s "$OUT/SHA256SUMS.sig" "$OUT/published/SHA256SUMS.sig"; then
+              if [ "$DRAFT" = "true" ] && [ -z "$VARIANT" ]; then
+                gh release edit "$TAG" --target "$SHA" --draft=false || continue
+              fi
+              if [ "$DRAFT" = "true" ] && [ -n "$VARIANT" ]; then
+                echo "Uploaded the $VARIANT build to draft $TAG; the standard build publishes it"
+              else
+                echo "Published $TAG with a signed SHA256SUMS"
+              fi
+              exit 0
+            fi
+            echo "SHA256SUMS on $TAG was replaced by another job; merging again"
+          done
+          echo "Could not publish a consistent SHA256SUMS for $TAG" >&2
+          exit 1

@@ -857,7 +857,7 @@ private struct TauUpdateInstaller {
         guard let text = String(data: sums, encoding: .utf8), let expectedSums = TauReleaseAssets.parseSHA256Sums(text) else {
             return .failure(.checksum)
         }
-        guard let zipName = TauReleaseAssets.selectZip(names: Array(expectedSums.keys), arch: TauReleaseAssets.currentArch),
+        guard let zipName = TauReleaseAssets.selectZip(names: Array(expectedSums.keys), arch: TauReleaseAssets.currentArch, variant: config.variant),
               let zipURL = config.assetURL(tag: release.tagName, name: zipName), let expected = expectedSums[zipName] else {
             return .failure(.noAsset)
         }
@@ -870,10 +870,11 @@ private struct TauUpdateInstaller {
         }
 
         let requirement: String?
-        switch TauUpdateInstaller.runningSigner() {
+        let runningSigner = TauUpdateInstaller.runningSigner()
+        switch runningSigner {
         case .failed:
             return .failure(.codesign(""))
-        case .adHoc:
+        case .adHoc, .certificate:
             requirement = nil
         case let .team(team, identifier):
             requirement = "anchor apple generic and identifier \"\(identifier)\" and certificate leaf[subject.OU] = \"\(team)\""
@@ -920,6 +921,9 @@ private struct TauUpdateInstaller {
             return .failure(.codesign(requirement))
         }
         if let error = checkCandidate(next) {
+            return .failure(error)
+        }
+        if let error = TauUpdateInstaller.keepLocalSignature(next, running: runningSigner) {
             return .failure(error)
         }
         guard stageDirectory.isIntact, stageDirectory.identity(of: name) == candidate else {
@@ -1012,16 +1016,104 @@ private struct TauUpdateInstaller {
     enum Signer {
         case failed
         case adHoc
+        case certificate(String)
         case team(String, String)
+
+        var kind: TauRunningSigner {
+            switch self {
+            case .failed:
+                return .unknown
+            case .adHoc:
+                return .adHoc
+            case let .certificate(sha1):
+                return .certificate(sha1)
+            case let .team(team, _):
+                return .team(team)
+            }
+        }
     }
 
-    static func runningSigner() -> Signer {
+    static func keepLocalSignature(_ next: URL, running: Signer) -> TauUpdateError? {
+        guard case .certificate = running else {
+            return nil
+        }
+        let matches = satisfiesRunningRequirement(next)
+        var identities: [TauSigningIdentity] = []
+        if TauResign.needsIdentities(running: running.kind, candidateMatchesRunning: matches) {
+            let listed = TauUpdater.execute("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"])
+            if listed.status == 0, !listed.truncated {
+                identities = TauResign.parseIdentities(listed.output)
+            }
+        }
+        guard case let .resign(identity) = TauResign.decide(running: running.kind, candidateMatchesRunning: matches, identities: identities) else {
+            return nil
+        }
+        for item in TauResign.signingOrder(nestedCode(next)) + [""] {
+            let path = item.isEmpty ? next.path : next.appendingPathComponent(item).path
+            let signed = execute("/usr/bin/codesign", TauResign.codesignArguments(identity: identity, path: path))
+            guard signed.status == 0 else {
+                return .codesign(signed.output)
+            }
+        }
+        let verified = execute("/usr/bin/codesign", ["--verify", "--deep", "--strict", next.path])
+        guard verified.status == 0 else {
+            return .codesign(verified.output)
+        }
+        guard satisfiesRunningRequirement(next) else {
+            return .codesign(identity)
+        }
+        return nil
+    }
+
+    static func nestedCode(_ bundle: URL) -> [String] {
+        let root = bundle.standardizedFileURL.path
+        guard let enumerator = FileManager.default.enumerator(at: bundle, includingPropertiesForKeys: [.isSymbolicLinkKey], options: []) else {
+            return []
+        }
+        var result: [String] = []
+        for case let url as URL in enumerator {
+            if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+                continue
+            }
+            let path = url.standardizedFileURL.path
+            guard path.hasPrefix(root + "/") else {
+                continue
+            }
+            result.append(String(path.dropFirst(root.count + 1)))
+        }
+        return result
+    }
+
+    static func runningStaticCode() -> SecStaticCode? {
         var code: SecCode?
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code = code else {
-            return .failed
+            return nil
         }
         var staticCode: SecStaticCode?
         guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode = staticCode else {
+            return nil
+        }
+        return staticCode
+    }
+
+    static func satisfiesRunningRequirement(_ bundle: URL) -> Bool {
+        guard let running = runningStaticCode() else {
+            return false
+        }
+        var requirement: SecRequirement?
+        guard SecCodeCopyDesignatedRequirement(running, [], &requirement) == errSecSuccess, let requirement = requirement else {
+            return false
+        }
+        var staticCode: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &staticCode) == errSecSuccess, let staticCode = staticCode else {
+            return false
+        }
+        let flags = SecCSFlags(rawValue: UInt32(kSecCSCheckAllArchitectures) | UInt32(kSecCSStrictValidate) | UInt32(kSecCSCheckNestedCode))
+        return SecStaticCodeCheckValidityWithErrors(staticCode, flags, requirement, nil) == errSecSuccess
+    }
+
+    static func runningSigner() -> Signer {
+        guard let staticCode = runningStaticCode() else {
             return .failed
         }
         var information: CFDictionary?
@@ -1031,7 +1123,11 @@ private struct TauUpdateInstaller {
             return .failed
         }
         guard let team = dictionary[kSecCodeInfoTeamIdentifier as String] as? String, !team.isEmpty else {
-            return .adHoc
+            guard let certificates = dictionary[kSecCodeInfoCertificates as String] as? [SecCertificate], let leaf = certificates.first else {
+                return .adHoc
+            }
+            let der = SecCertificateCopyData(leaf) as Data
+            return .certificate(Insecure.SHA1.hash(data: der).map { String(format: "%02X", $0) }.joined())
         }
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ".-_"))
         guard team.unicodeScalars.allSatisfy({ allowed.contains($0) }), identifier.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {

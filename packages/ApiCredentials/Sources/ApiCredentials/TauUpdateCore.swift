@@ -119,10 +119,20 @@ public struct TauUpdateConfig: Equatable {
     public let repository: String?
     public let publicKey: Data?
     public let publicKeyInvalid: Bool
+    public let variant: String
+    public let variantInvalid: Bool
 
     public static let current = TauUpdateConfig(info: Bundle.main.infoDictionary ?? [:])
 
     public init(info: [String: Any]) {
+        let variant = (info[Configuration.buildVariant.rawValue] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if variant.isEmpty || TauReleaseAssets.isValidVariant(variant) {
+            self.variant = variant
+            self.variantInvalid = false
+        } else {
+            self.variant = ""
+            self.variantInvalid = true
+        }
         let repository = (info[Configuration.updateRepository.rawValue] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.repository = TauUpdateConfig.isValidRepository(repository) ? repository : nil
         let key = (info[Configuration.updatePublicKey.rawValue] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -143,7 +153,7 @@ public struct TauUpdateConfig: Equatable {
     }
 
     public var canInstall: Bool {
-        return repository != nil && publicKey != nil
+        return repository != nil && publicKey != nil && !variantInvalid
     }
 
     public var owner: String? {
@@ -309,9 +319,61 @@ public enum TauReleaseAssets {
 
     private static let universalSuffixes = ["-arm64-x86_64.zip", "-universal.zip"]
     private static let archSuffixes = ["-arm64.zip", "-x86_64.zip"]
+    private static let archTokens = ["arm64-x86_64", "universal", "arm64", "x86_64"]
 
-    public static func selectZip(names: [String], arch: String) -> String? {
+    public static func isValidVariant(_ value: String) -> Bool {
+        guard (1 ... 32).contains(value.count), value.first != "-", value.last != "-" else {
+            return false
+        }
+        let parts = value.split(separator: "-", omittingEmptySubsequences: false)
+        guard !parts.contains(where: { $0.isEmpty || $0 == "arm64" || $0 == "universal" }) else {
+            return false
+        }
+        return value.unicodeScalars.allSatisfy { c in
+            (c >= "a" && c <= "z") || (c >= "0" && c <= "9") || c == "-"
+        }
+    }
+
+    public static func variant(ofZip name: String) -> String? {
+        guard name.hasSuffix(".zip") else {
+            return nil
+        }
+        let base = String(name.dropLast(4))
+        for token in archTokens {
+            if base.hasSuffix("-\(token)") {
+                return ""
+            }
+            if let range = base.range(of: "-\(token)-", options: .backwards) {
+                let rest = String(base[range.upperBound...])
+                if isValidVariant(rest) {
+                    return rest
+                }
+            }
+        }
+        return nil
+    }
+
+    public static func zipName(base: String, variant: String) -> String {
+        return variant.isEmpty ? "\(base).zip" : "\(base)-\(variant).zip"
+    }
+
+    public static func selectZip(names: [String], arch: String, variant: String = "") -> String? {
         let zips = Array(Set(names.filter { $0.hasSuffix(".zip") && !$0.hasPrefix(".") })).sorted()
+        if variant.isEmpty {
+            return selectStandardZip(zips.filter { (self.variant(ofZip: $0) ?? "") == "" }, arch: arch, allowPlain: true)
+        }
+        guard isValidVariant(variant) else {
+            return nil
+        }
+        let suffix = "-\(variant).zip"
+        var standardized: [String: String] = [:]
+        for name in zips where self.variant(ofZip: name) == variant && name.hasSuffix(suffix) {
+            standardized[String(name.dropLast(suffix.count)) + ".zip"] = name
+        }
+        return selectStandardZip(Array(standardized.keys).sorted(), arch: arch, allowPlain: false).flatMap { standardized[$0] }
+    }
+
+    private static func selectStandardZip(_ zips: [String], arch: String, allowPlain: Bool) -> String? {
         let exact = zips.filter { $0.hasSuffix("-\(arch).zip") && !universalSuffixes.contains(where: $0.hasSuffix) }
         if exact.count == 1 {
             return exact[0]
@@ -322,6 +384,9 @@ public enum TauReleaseAssets {
         if universal.count == 1 {
             return universal[0]
         } else if universal.count > 1 {
+            return nil
+        }
+        guard allowPlain else {
             return nil
         }
         let plain = zips.filter { name in !archSuffixes.contains(where: name.hasSuffix) }
@@ -705,4 +770,111 @@ public enum TauSwap {
     exec "$3" "$2"
 
     """
+}
+
+public struct TauSigningIdentity: Equatable {
+    public let sha1: String
+    public let name: String
+
+    public init(sha1: String, name: String) {
+        self.sha1 = sha1
+        self.name = name
+    }
+}
+
+public enum TauRunningSigner: Equatable {
+    case unknown
+    case adHoc
+    case team(String)
+    case certificate(String)
+}
+
+public enum TauResignDecision: Equatable {
+    case keep
+    case resign(String)
+    case skip
+}
+
+public enum TauResign {
+    public static let nestedExtensions: Set<String> = ["framework", "dylib", "xpc", "appex", "app"]
+    public static let nestedExecutables: Set<String> = ["Autoupdate"]
+
+    public static func isSHA1(_ value: String) -> Bool {
+        return value.count == 40 && value.unicodeScalars.allSatisfy { c in
+            (c >= "0" && c <= "9") || (c >= "A" && c <= "F")
+        }
+    }
+
+    public static func parseIdentities(_ output: String) -> [TauSigningIdentity] {
+        var result: [TauSigningIdentity] = []
+        for rawLine in output.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard let close = line.firstIndex(of: ")"), line[line.startIndex ..< close].allSatisfy({ $0 >= "0" && $0 <= "9" }), line.startIndex != close else {
+                continue
+            }
+            let rest = line[line.index(after: close)...].trimmingCharacters(in: .whitespaces)
+            let hash = String(rest.prefix(40)).uppercased()
+            guard isSHA1(hash) else {
+                continue
+            }
+            let tail = rest.dropFirst(40).trimmingCharacters(in: .whitespaces)
+            guard tail.first == "\"", let end = tail.dropFirst().firstIndex(of: "\"") else {
+                continue
+            }
+            let name = String(tail[tail.index(after: tail.startIndex) ..< end])
+            let identity = TauSigningIdentity(sha1: hash, name: name)
+            if !result.contains(identity) {
+                result.append(identity)
+            }
+        }
+        return result
+    }
+
+    public static func needsIdentities(running: TauRunningSigner, candidateMatchesRunning: Bool) -> Bool {
+        if case .certificate = running {
+            return !candidateMatchesRunning
+        }
+        return false
+    }
+
+    public static func decide(running: TauRunningSigner, candidateMatchesRunning: Bool, identities: [TauSigningIdentity]) -> TauResignDecision {
+        guard case let .certificate(sha1) = running else {
+            return .keep
+        }
+        if candidateMatchesRunning {
+            return .keep
+        }
+        let wanted = sha1.uppercased()
+        guard isSHA1(wanted), identities.contains(where: { $0.sha1 == wanted }) else {
+            return .skip
+        }
+        return .resign(wanted)
+    }
+
+    public static func isNestedCode(_ relativePath: String) -> Bool {
+        let components = relativePath.split(separator: "/").map(String.init)
+        guard let last = components.last, !last.isEmpty, !components.contains(".."), !components.contains(".") else {
+            return false
+        }
+        if nestedExecutables.contains(last) {
+            return true
+        }
+        guard let dot = last.lastIndex(of: "."), dot != last.startIndex else {
+            return false
+        }
+        return nestedExtensions.contains(String(last[last.index(after: dot)...]))
+    }
+
+    public static func signingOrder(_ relativePaths: [String]) -> [String] {
+        let nested = Array(Set(relativePaths.filter(isNestedCode)))
+        return nested.sorted { lhs, rhs in
+            let l = lhs.split(separator: "/").count
+            let r = rhs.split(separator: "/").count
+            return l != r ? l > r : lhs < rhs
+        }
+    }
+
+    public static func codesignArguments(identity: String, path: String) -> [String] {
+        return ["--force", "--sign", identity, "--timestamp=none", "--preserve-metadata=identifier,entitlements,flags,runtime", path]
+    }
 }
