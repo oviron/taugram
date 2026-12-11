@@ -156,7 +156,7 @@ jobs:
             echo "Release tag $TAG is not v<version>-<build>[-rN]" >&2
             exit 1
           fi
-          if [ -d packages/LocalAgent ]; then
+          if [ -d packages/LocalAgent ] || git config -f .gitmodules --get submodule.tools/agent-harness.path >/dev/null; then
             VARIANT=""
           else
             VARIANT="no-dictator"
