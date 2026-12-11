@@ -42,9 +42,23 @@ enum LoomDebugPreview {
 enum LoomDebugEditor {
     private static var monitor: Any?
 
+    private static let themeExport = DispatchQueue(label: "loom-theme-export", qos: .utility)
+
     static func exportTheme(to directory: URL) {
         telegramLoomUI.refresh()
-        LoomTheme.exportThemes(LoomEditorTools.themes, to: directory, imageNames: LoomEditorTools.imageNames)
+        let themes = LoomEditorTools.themes.map { entry -> (name: String, theme: LoomTheme) in
+            var theme = entry.theme
+            if let images = theme.images {
+                theme.images = { name in
+                    Thread.isMainThread ? images(name) : DispatchQueue.main.sync { images(name) }
+                }
+            }
+            return (entry.name, theme)
+        }
+        let imageNames = LoomEditorTools.imageNames
+        themeExport.async {
+            LoomTheme.exportThemes(themes, to: directory, imageNames: imageNames)
+        }
     }
 
     static func installLiveReload() {

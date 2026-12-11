@@ -10,12 +10,14 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "ApiCredentials", path: "../ApiCredentials"),
     ],
     targets: [
         .target(
             name: "TauSettings",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore", condition: nil),
+                .product(name: "ApiCredentials", package: "ApiCredentials", condition: nil),
             ],
             path: "Sources/TauSettings"),
     ]

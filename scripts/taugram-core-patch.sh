@@ -49,7 +49,14 @@ copy_index() {
 }
 
 base_tree() {
-    ios_git rev-parse HEAD^{tree}
+    macos_patch="$scripts_dir/telegram-ios-macos.patch"
+    if [ ! -s "$macos_patch" ]; then
+        ios_git rev-parse HEAD^{tree}
+        return
+    fi
+    GIT_INDEX_FILE="$tmp/base.index" ios_git read-tree HEAD
+    GIT_INDEX_FILE="$tmp/base.index" ios_git apply --cached --whitespace=nowarn "$macos_patch"
+    GIT_INDEX_FILE="$tmp/base.index" ios_git write-tree
 }
 
 work_tree() {

@@ -4,15 +4,14 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
-    ("HiddenChats", "../HiddenChats"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("InputDataUI", "../InputDataUI"),
+    ("HiddenChatHooks", "../HiddenChatHooks"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("AppAnalytics", "../AppAnalytics"),
     ("TauSettings", "../TauSettings"),
-    ("PremiumStatusUI", "../PremiumStatusUI"),
 ]
 
 let package = Package(

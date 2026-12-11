@@ -100,9 +100,8 @@ prepare_secrets() {
 check_static() {
     if [ -f scripts/prepare-telegram-ios.sh ]; then
         sh scripts/prepare-telegram-ios.sh
-    else
-        sh scripts/taugram-core-patch.sh apply
     fi
+    sh scripts/taugram-core-patch.sh apply
     if [ -s scripts/telegram-ios-taugram.patch ]; then
         git -C submodules/telegram-ios apply --reverse --check "$ROOT_DIR/scripts/telegram-ios-taugram.patch"
     fi
@@ -263,9 +262,9 @@ local_build() {
 
     if [ -f scripts/prepare-telegram-ios.sh ]; then
         sh scripts/prepare-telegram-ios.sh
-    else
-        sh scripts/taugram-core-patch.sh apply
     fi
+    sh scripts/taugram-core-patch.sh apply
+
     XCODE_MAJOR="$(printf '%s\n' "$XCODE_INFO" | awk '/^Xcode /{split($2,a,"."); print a[1]}')"
     if [ -n "$XCODE_MAJOR" ] && [ "$XCODE_MAJOR" -ge 27 ] && [ -x scripts/xcode27.sh ]; then
         sh scripts/xcode27.sh apply

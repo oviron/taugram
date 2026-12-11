@@ -1,6 +1,7 @@
 import XCTest
 import TelegramCore
 import TelegramUtils
+import PeerPresenceRefresh
 
 final class TauObservedLastSeenTests: XCTestCase {
     private let now: Int32 = 1_800_000_000

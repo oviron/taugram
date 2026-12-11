@@ -66,6 +66,7 @@ installLoomScreens()
 installLoomUpdates()
 installAppActions()
 installPasscodeUIHooks()
+installNotificationListenerHooks()
 installFilePanelsHooks()
 installTelegramLinksHooks()
 installInputTextViewHooks()
@@ -84,6 +85,7 @@ installCallsCoreUIHooks()
 installPaymentsUIHooks()
 installStarsUIHooks()
 installMediaRecorderUIHooks()
+installVideoRecorderPresentationHooks()
 installProxyUIHooks()
 installGalleryUIHooks()
 installPollResultsUIHooks()
@@ -108,6 +110,7 @@ installChatUIHooks()
 installEntertainmentUIHooks()
 installPeerMediaUIHooks()
 installAuthUIHooks()
+installPassportPhoneInputHooks()
 installGroupCallScreenUIHooks()
 installChatListUIHooks()
 installShareUIHooks()
@@ -115,6 +118,7 @@ installChannelAdminUIHooks()
 installAudioPlayerUIHooks()
 installPeerInfoUIHooks()
 installLoomEngines()
+installLoomTelegramReadHooks()
 installLoomStoreHooks()
 LoomEditorTools.install()
 #if DEBUG || LOOM_BENCH
@@ -122,9 +126,7 @@ LaunchTimeline.mark("main.hooksInstalled")
 #endif
 
 #if DEBUG
-if MediaEncryptionLab.runIfRequested() || ExportPasswordLab.runIfRequested() || OptimizeDatabaseLab.runIfRequested() || PasscodeStrengthWindowLab.runIfRequested() || MonochromeLab.runIfRequested() || LoomParityLab.runIfRequested() {
-    exit(0)
-}
+installAppLabs()
 DispatchQueue.main.async { LoomDebugEditor.install(); DevInspector.install(); Mockups.install() }
 #if !APP_STORE
 if UpdateArchitectureLab.runIfRequested() {

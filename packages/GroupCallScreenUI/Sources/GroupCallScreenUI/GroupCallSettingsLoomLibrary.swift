@@ -6,9 +6,8 @@ import TelegramCore
 import Postbox
 import InAppSettings
 import HotKey
-import AlertsUI
+import BasicAlerts
 import CallCaptions
-import CallsUI
 import InputDataUI
 import ShortPeerRow
 import TelegramCallsCore
@@ -30,7 +29,7 @@ public enum GroupCallSettingsLoomLibrary {
             context.theme.colors["purple"] = GroupCallTheme.purple.cgColor
             let fallback = context.theme.images
             let avatar = TelegramThemeHooks.shared.image(.iconGroupCallRecordAvatar1)._cgImage
-            let inactiveLevelBar = CallSettingsLoom.levelBar(GroupCallTheme.grayStatusColor)
+            let inactiveLevelBar = GroupCallScreenUIHooks.shared.makeCallLevelBarImage(GroupCallTheme.grayStatusColor)
             context.theme.images = { name in
                 switch name {
                 case "icon.callLevelOff": return inactiveLevelBar
@@ -74,14 +73,24 @@ public enum GroupCallSettingsLoomLibrary {
         fields["mutedByDefault"] = muted
         fields["messagesEnabled"] = call.messagesEnabled.map { value -> Value in .record(["canChange": .bool(value.canChange), "isEnabled": .bool(value.isEnabled)]) } ?? Value.null
         fields["joinAs"] = .string(String(joinAs.toInt64()))
-        fields["account"] = GroupCallDisplayAsLoomLibrary.peerRecord(accountPeer, subscribers: nil)
-        fields["peers"] = list.map { peers -> Value in .list(peers.map { found -> Value in GroupCallDisplayAsLoomLibrary.peerRecord(found.peer._asPeer(), subscribers: found.subscribers) }) } ?? Value.null
+        fields["account"] = peerRecord(accountPeer, subscribers: nil)
+        fields["peers"] = list.map { peers -> Value in .list(peers.map { found -> Value in peerRecord(found.peer._asPeer(), subscribers: found.subscribers) }) } ?? Value.null
         fields["mode"] = .string(mode(settings.mode))
         fields["shortcut"] = settings.pushToTalk.map { shortcut -> Value in .string(shortcut.string) } ?? Value.null
         fields["noise"] = .bool(settings.noiseSuppression)
         fields["permission"] = permission.map { value -> Value in .bool(value) } ?? Value.null
         fields["credentials"] = credentials.map { value -> Value in .record(["keyLength": .int(value.streamKey.count), "revision": .int(revision)]) } ?? Value.null
         return .record(fields)
+    }
+
+    private static func peerRecord(_ peer: Peer, subscribers: Int32?) -> Value {
+        .record([
+            "id": .string(String(peer.id.toInt64())),
+            "title": .string(peer.displayTitle),
+            "avatar": .string(LoomPeerAvatars.name(peer.id)),
+            "kind": .string(peer.isChannel ? "channel" : (peer.isSupergroup || peer.isGroup ? "group" : "")),
+            "subscribers": subscribers.map { .int(Int($0)) } ?? .null,
+        ])
     }
 
     public static func make(sharedContext: any SharedAccountContextProtocol, context: any AccountContextProtocol, callState: Signal<GroupCallUIState, NoError>, call: PresentationGroupCall, captions: CallCaptionsSession? = nil) -> (libraries: LoomLibraries, avatars: LoomPeerAvatars) {
