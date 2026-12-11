@@ -5092,7 +5092,6 @@
   },
   {
     "name": "taugram",
-    "scope": "host",
     "summary": "Taugram settings, theme color editor, offline speech models, MCP agent log and message menu configuration.",
     "functions": [
       {"name": "settings","kind": "source","access": "app","summary": "Source: current Taugram settings screen state."},
