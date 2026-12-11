@@ -1,4 +1,5 @@
 import FeatureNavigation
+import TelegramCore
 import TGUIKit
 import InAppSettings
 import TelegramContext
