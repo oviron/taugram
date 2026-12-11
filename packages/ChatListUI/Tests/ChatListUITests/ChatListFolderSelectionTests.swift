@@ -30,7 +30,7 @@ final class ChatListFolderSelectionTests: XCTestCase {
         XCTAssertFalse(chatListFolderSelectionIsLocked(data(selecting: 3), selectsAnotherFolder: false, isPremium: false, freeLimit: 2))
     }
 
-    func testFolderUpdatesPollOnlySharedFolders() {
+    func testOnlySharedFoldersPollForUpdates() {
         XCTAssertNil(chatListFolderUpdatesPollId(for: .allChats))
         XCTAssertNil(chatListFolderUpdatesPollId(for: ChatListAgentsFolder.filter))
         XCTAssertNil(chatListFolderUpdatesPollId(for: folder(7)))
