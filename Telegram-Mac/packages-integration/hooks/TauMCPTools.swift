@@ -2030,7 +2030,7 @@ private func makeManageTools(context: AccountContext, window: Window) -> [TauMCP
             return context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId)
             |> take(1)
             |> mapToSignal { opaque -> Signal<TauMCPOutput, NoError> in
-                let current = ChatInterfaceState.parse(opaque, peerId: peerId, context: context) ?? ChatInterfaceState()
+                let current = ChatInterfaceState.parse(opaque, peerId: peerId, threadId: threadId, context: context) ?? ChatInterfaceState()
                 let updated = current.withUpdatedInputState(ChatTextInputState(inputText: text)).withUpdatedTimestamp(Int32(Date().timeIntervalSince1970))
                 let data = try? EngineEncoder.encode(updated)
                 return context.engine.peers.setOpaqueChatInterfaceState(peerId: peerId, threadId: threadId, state: .init(opaqueData: data, historyScrollMessageIndex: updated.historyScrollMessageIndex, mediaDraftState: nil, synchronizeableInputState: updated.synchronizeableInputState))

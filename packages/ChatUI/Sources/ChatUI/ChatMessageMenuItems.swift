@@ -499,7 +499,8 @@ public func chatMenuItems(for message: Message, entry: ChatHistoryEntry?, textLa
             useGroupIfNeeded: useGroupIfNeeded,
             fromAdPromo: fromAdPromo,
             source: source,
-            translationOrigin: translationOrigin
+            translationOrigin: translationOrigin,
+            tauUnfiltered: tauUnfiltered
         )
     }
 }
@@ -514,7 +515,8 @@ private func buildChatMenuItems(
     useGroupIfNeeded: Bool,
     fromAdPromo: Bool,
     source: ChatMenuItemSource,
-    translationOrigin: AnalyticsContext
+    translationOrigin: AnalyticsContext,
+    tauUnfiltered: Bool
 ) -> [ContextMenuItem] {
         
         let peer = data.message.peers[data.message.id.peerId]

@@ -36,7 +36,7 @@ func chatListFolderDropUpdate(_ filter: ChatListFilter, peer: Peer, state: Searc
 }
 
 func chatListFolderDragPeer(_ entry: UIChatListEntry, savedMessages: Bool, isFrozen: Bool) -> Peer? {
-    guard !savedMessages, !isFrozen, case let .chat(item, _, addition, _, _, _, _, hideContent, _, _, _, _) = entry,
+    guard !savedMessages, !isFrozen, case let .chat(item, _, addition, _, _, _, _, hideContent, _, _, _, _, _) = entry,
           addition == nil, !hideContent, item.threadData == nil, case .chatList = item.id,
           item.renderedPeer.peerId.namespace != Namespaces.Peer.SecretChat,
           let peer = item.renderedPeer.peer?._asPeer(), peer.id == item.renderedPeer.peerId,
