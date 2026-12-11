@@ -1,5 +1,403 @@
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/AIAssistantService.swift b/Packages/LocalAgent/Sources/LocalAgent/AIAssistantService.swift
+index e9de68764bbf339df382d758d31d901a40949fb6..89f1484d0ec80c346edde5ccf1afe76fde50da2d 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/AIAssistantService.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/AIAssistantService.swift
+@@ -1,4 +1,5 @@
+ import Foundation
++import Postbox
+ import SwiftSignalKit
+ import TelegramCore
+ import LockdownMode
+@@ -350,6 +351,9 @@ public final class AIAssistantService {
+     }
+ 
+     public func appHooks(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String? = nil) -> [LocalAgentAppHook] {
++        guard LocalAgentHooks.shared?.isHiddenChat?(PeerId(chat)) != true else {
++            return []
++        }
+         guard LockdownMode.effectiveRule(for: .assistant) == .allow, let status = connectionValue.with({ $0 }).status, status.ready, status.paired, status.hooks > 0 else {
+             return []
+         }
+@@ -364,7 +368,8 @@ public final class AIAssistantService {
+     }
+ 
+     public func postAppHookEvent(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String, title: String, messages: [[String: Any]]) {
+-        guard LockdownMode.effectiveRule(for: .assistant) == .allow else {
++        guard LockdownMode.effectiveRule(for: .assistant) == .allow,
++              LocalAgentHooks.shared?.isHiddenChat?(PeerId(chat)) != true else {
+             return
+         }
+         if LocalAgentMessageHooks.shared.post(event, chat: chat, kind: kind, title: title, messages: messages) {
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsActions.swift b/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsActions.swift
+index b7823be2eafc5333ec235da72fba1011181c6032..9b47e3c9db072cdfa61d60e9fc5d6eee2fccfc33 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsActions.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsActions.swift
+@@ -12,23 +12,37 @@ extension LocalAgentActionDispatcher {
+             }
+             let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1 ... 50)
+             let unreadOnly = params["unread_only"] as? Bool ?? false
++            guard !environment.newsHidden else {
++                return .failure(.failed(environment.newsHiddenText))
++            }
+             guard environment.newsServerAvailable else {
+                 return .failure(.failed(environment.newsUnavailableText))
+             }
+             return confirmIfNeeded(rule, request(L.newsActions.readYourNewsFeed)).flatMap { () -> Result<Any, LocalAgentActionError> in
++                guard !self.environment.newsHidden else {
++                    return .failure(.failed(self.environment.newsHiddenText))
++                }
++                guard self.environment.newsServerAvailable else {
++                    return .failure(.failed(self.environment.newsUnavailableText))
++                }
+                 guard let posts = self.environment.news(feed, limit: limit, unreadOnly: unreadOnly) else {
+                     return .failure(.failed(L.newsActions.serverNewsLoadFailed))
+                 }
+                 return .success(["feed": feed.rawValue, "posts": self.newsJSON(posts, permissions: permissions), "note": note])
+             }
+         case "search_news":
++            guard !environment.newsHidden else {
++                return .failure(.failed(environment.newsHiddenText))
++            }
+             guard let query = LocalAgentActionDispatcher.string(params["query"]) else {
+                 return .failure(.invalid("query is required"))
+             }
+             let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1 ... 50)
+-            let fromServer = environment.newsServerAvailable
+             return confirmIfNeeded(rule, request(L.newsActions.searchNewsFor(query))).flatMap { () -> Result<Any, LocalAgentActionError> in
+-                guard fromServer else {
++                guard !self.environment.newsHidden else {
++                    return .failure(.failed(self.environment.newsHiddenText))
++                }
++                guard self.environment.newsServerAvailable else {
+                     let found = self.environment.searchMessages(query, in: nil, limit: min(100, limit * 3)).filter { $0.chat.kind == .channel }.prefix(limit)
+                     return .success(["posts": self.newsJSON(Array(found), permissions: permissions), "source": "your_channels", "note": note + L.newsActions.searchFallbackNote])
+                 }
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsFeedbackActions.swift b/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsFeedbackActions.swift
+index ee288b7b24ceef8046e5d2d3bd94b101cd8d7a00..3827d1fd1c6b30a1a9cd99f379e7bcf56f534c4c 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsFeedbackActions.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsFeedbackActions.swift
+@@ -50,6 +50,7 @@ public enum LocalAgentNewsAvailability {
+ 
+ public protocol LocalAgentNewsFeedbackEnvironment: AnyObject {
+     var newsAccess: LocalAgentNewsAccess { get }
++    var newsHidden: Bool { get }
+     func newsFeedback(_ chat: LocalAgentChat, messageId: Int32, like: Bool) -> String?
+     func newsInterests() -> [LocalAgentNewsInterest]?
+     func setNewsInterests(_ ids: [Int32]) -> String?
+@@ -60,6 +61,10 @@ public extension LocalAgentNewsFeedbackEnvironment {
+         return .available
+     }
+ 
++    var newsHidden: Bool {
++        return false
++    }
++
+     var newsServerAvailable: Bool {
+         return newsAccess == .available
+     }
+@@ -68,6 +73,11 @@ public extension LocalAgentNewsFeedbackEnvironment {
+         return LocalAgentNewsAvailability.text(newsAccess) ?? LocalAgentNewsAvailability.unavailable
+     }
+ 
++    var newsHiddenText: String {
++        //TODOLANG
++        return "News is hidden in Taugram settings. Use search_posts to search public channels."
++    }
++
+     func newsFeedback(_ chat: LocalAgentChat, messageId: Int32, like: Bool) -> String? {
+         return L.newsFeedbackActions.feedbackUnavailable
+     }
+@@ -85,6 +95,9 @@ extension LocalAgentActionDispatcher {
+     func performNewsFeedback(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
+         switch action {
+         case "news_feedback":
++            guard !environment.newsHidden else {
++                return .failure(.failed(environment.newsHiddenText))
++            }
+             guard environment.newsServerAvailable else {
+                 return .failure(.failed(environment.newsUnavailableText))
+             }
+@@ -99,6 +112,12 @@ extension LocalAgentActionDispatcher {
+                     return .failure(.invalid("News posts come from channels; “\(chat.title)” is not one"))
+                 }
+                 return self.confirmIfNeeded(rule, self.request(like ? L.newsFeedbackActions.showYouMorePostsLikeThisOne(chat.title) : L.newsFeedbackActions.showYouFewerPostsLikeThisOne(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
++                    guard !self.environment.newsHidden else {
++                        return .failure(.failed(self.environment.newsHiddenText))
++                    }
++                    guard self.environment.newsServerAvailable else {
++                        return .failure(.failed(self.environment.newsUnavailableText))
++                    }
+                     if let error = self.environment.newsFeedback(chat, messageId: messageId, like: like) {
+                         return .failure(.failed(error))
+                     }
+@@ -106,6 +125,9 @@ extension LocalAgentActionDispatcher {
+                 }
+             }
+         case "news_interests":
++            guard !environment.newsHidden else {
++                return .failure(.failed(environment.newsHiddenText))
++            }
+             guard environment.newsServerAvailable else {
+                 return .failure(.failed(environment.newsUnavailableText))
+             }
+@@ -114,7 +136,13 @@ extension LocalAgentActionDispatcher {
+             }
+             guard let raw = params["set"] else {
+                 return confirmIfNeeded(rule, request(L.newsFeedbackActions.seeYourNewsTopics)).flatMap { () -> Result<Any, LocalAgentActionError> in
+-                    .success(["topics": interests.map(\.json), "note": L.newsFeedbackActions.chooseTopicsNote])
++                    guard !self.environment.newsHidden else {
++                        return .failure(.failed(self.environment.newsHiddenText))
++                    }
++                    guard self.environment.newsServerAvailable else {
++                        return .failure(.failed(self.environment.newsUnavailableText))
++                    }
++                    return .success(["topics": interests.map(\.json), "note": L.newsFeedbackActions.chooseTopicsNote])
+                 }
+             }
+             let wanted = (raw as? [Any]) ?? [raw]
+@@ -133,6 +161,12 @@ extension LocalAgentActionDispatcher {
+                 return .success(["topics": titles, "changed": false])
+             }
+             return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.newsFeedbackActions.changeNewsTopicsQuestion, text: titles.isEmpty ? L.newsFeedbackActions.clearTopicsConfirmation : L.newsFeedbackActions.setTopicsConfirmation(titles.joined(separator: ", ")), actionTitle: L.newsFeedbackActions.change)).flatMap { () -> Result<Any, LocalAgentActionError> in
++                guard !self.environment.newsHidden else {
++                    return .failure(.failed(self.environment.newsHiddenText))
++                }
++                guard self.environment.newsServerAvailable else {
++                    return .failure(.failed(self.environment.newsUnavailableText))
++                }
+                 if let error = self.environment.setNewsInterests(ids) {
+                     return .failure(.failed(error))
+                 }
+@@ -145,6 +179,10 @@ extension LocalAgentActionDispatcher {
+ }
+ 
+ extension TelegramAgentEnvironment {
++    var newsHidden: Bool {
++        return LocalAgentHooks.shared?.isNewsHidden?() == true
++    }
++
+     var newsAccess: LocalAgentNewsAccess {
+         return LocalAgentHooks.shared?.newsAccess?(context) ?? .unavailable
+     }
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift
+index 01305ba5ab57a75b146ce03c787a29b1e6a159c6..afe8474d367e91742250ca92fc324d686ab53b89 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift
+@@ -224,6 +224,8 @@ public struct LocalAgentHooks {
+     public var newsAccess: ((any AccountContextProtocol) -> LocalAgentNewsAccess)?
+     public var lockdownFileRule: ((TelegramMediaFile, LockdownMode.Scope) -> LockdownMode.Rule)?
+     public var confirmLockdownFileAction: ((TelegramMediaFile, Window, LockdownMode.Scope, String, String, String, @escaping (Bool) -> Void) -> Void)?
++    public var isHiddenChat: ((PeerId) -> Bool)?
++    public var isNewsHidden: (() -> Bool)?
+ 
+     public init(folderPredicate: @escaping (ChatListFilter) -> ChatListFilterPredicate?) {
+         self.folderPredicate = folderPredicate
+@@ -634,7 +636,7 @@ public final class LocalAgentActionService {
+     }
+ 
+     public static var actionSignatures: [String] {
+-        return LocalAgentCatalog.tools.filter { $0.rule != .deny }.map(\.signature)
++        return LocalAgentCatalog.visibleTools.filter { $0.rule != .deny }.map(\.signature)
+     }
+ 
+     public func screenContext() -> String? {
+@@ -982,7 +984,7 @@ public final class LocalAgentActionService {
+     }
+ 
+     private func reportToolsIfNeeded(client: LocalAgentClient) {
+-        let names = LocalAgentCatalog.tools.map { $0.name }.sorted()
++        let names = LocalAgentCatalog.visibleTools.map { $0.name }.sorted()
+         guard !names.isEmpty else {
+             return
+         }
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentCatalog.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentCatalog.swift
+index c0c2856be5abc2b7ebe1b21f39c76c69eeb087e4..2c9c1132c0968062963a8c003fc1b4e33d75af1b 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentCatalog.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentCatalog.swift
+@@ -30,11 +30,23 @@ public enum LocalAgentCatalog {
+     static let recheckInterval: Double = 30
+ 
+     public static let assistantLoomTools: Set<String> = ["loom_docs", "loom_strings", "loom_list_screens", "loom_read_screen", "loom_read_components", "loom_check", "loom_render", "loom_write_screen", "loom_edit_screen", "loom_revert_screen", "loom_version", "loom_pending_changes", "loom_write_components", "loom_revert_components", "loom_current_screen", "loom_history", "loom_undo", "loom_redo", "loom_goto"]
++    private static let newsTools: Set<String> = ["news_feed", "search_news", "news_feedback", "news_interests"]
++
++    private static func visibleTools(_ tools: [LocalAgentTool]) -> [LocalAgentTool] {
++        guard LocalAgentHooks.shared?.isNewsHidden?() == true else {
++            return tools
++        }
++        return tools.filter { !newsTools.contains($0.name) }
++    }
+ 
+     public static var tools: [LocalAgentTool] {
+         return current().tools
+     }
+ 
++    public static var visibleTools: [LocalAgentTool] {
++        return visibleTools(current().tools)
++    }
++
+     public static var defaultRules: [String: LocalAgentRule] {
+         return current().rules
+     }
+@@ -109,7 +121,7 @@ public enum LocalAgentCatalog {
+             guard let name = tool["name"] as? String, let rule = (tool["rule"] as? String).flatMap(LocalAgentRule.init(rawValue:)) else {
+                 return nil
+             }
+-            if !newsFeedApiIsAvailable, ["news_feed", "search_news", "news_feedback", "news_interests"].contains(name) {
++            if !newsFeedApiIsAvailable, newsTools.contains(name) {
+                 return nil
+             }
+             if name.hasPrefix("loom_"), LocalAgentHooks.shared?.loomTool == nil || !assistantLoomTools.contains(name) {
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentClient.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentClient.swift
+index 3a6ecda0a85bda989845ed95a0fa7929dfc6235e..6ea5c3df73f00efa95a113738f89352671344d2d 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentClient.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentClient.swift
+@@ -191,6 +191,10 @@ public struct LocalAgentClient {
+         LocalAgentClient.isSocket(socketPath)
+     }
+ 
++    public static func defaultServerRequirement() -> String {
++        return LocalAgentPeerTrust.defaultServerRequirement()
++    }
++
+     static func peer(of fd: Int32, satisfies requirement: String) -> Bool {
+         return LocalAgentPeerTrust.shared.peer(of: fd, satisfies: requirement)
+     }
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentMessageHooks.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentMessageHooks.swift
+index 69d3897c8a2fd73ba63882c20beb4ef7706b6290..fe51ea0d12982f36a1e055b470ed77eda4e81157 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentMessageHooks.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentMessageHooks.swift
+@@ -264,6 +264,9 @@ public final class LocalAgentMessageHooks {
+     }
+ 
+     public func post(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String, title: String, messages: [[String: Any]]) -> Bool {
++        if LocalAgentHooks.shared?.isHiddenChat?(PeerId(chat)) == true {
++            return false
++        }
+         guard let store = currentStore() else {
+             return false
+         }
+@@ -385,6 +388,9 @@ public final class LocalAgentMessageHooks {
+     }
+ 
+     private func isHiddenChat(_ peerId: PeerId) -> Bool {
++        if LocalAgentHooks.shared?.isHiddenChat?(peerId) == true {
++            return true
++        }
+         guard let account = self.engine?.account else {
+             return false
+         }
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentPeerTrust.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentPeerTrust.swift
+index 560e586e973d321f3721f9547c281b3747e572cd..4d939263b87d7cf0ced836ecc1344fa37e6281a5 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentPeerTrust.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentPeerTrust.swift
+@@ -1,11 +1,65 @@
++import CryptoKit
+ import Foundation
+ import Security
+ 
++enum LocalAgentSelfSigning: Equatable {
++    case team(String)
++    case certificate(String)
++    case adhoc
++    case unknown
++}
++
+ final class LocalAgentPeerTrust {
+     static let shared = LocalAgentPeerTrust()
+     static let maxEntries = 16
+     static let lifetime: TimeInterval = 60
+ 
++    static func serverRequirement(for signing: LocalAgentSelfSigning, bundleIdentifier: String = DictatorInstall.bundleIdentifier) -> String {
++        switch signing {
++        case let .team(team):
++            return "identifier \"\(bundleIdentifier)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
++        case let .certificate(sha1):
++            return "identifier \"\(bundleIdentifier)\" and certificate leaf = H\"\(sha1)\""
++        case .adhoc:
++            return "identifier \"\(bundleIdentifier)\""
++        case .unknown:
++            return "identifier \"\(bundleIdentifier)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(DictatorInstall.teamIdentifier)\""
++        }
++    }
++
++    static func currentSelfSigning() -> LocalAgentSelfSigning {
++        var code: SecCode?
++        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else {
++            return .unknown
++        }
++        var staticCode: SecStaticCode?
++        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else {
++            return .unknown
++        }
++        var info: CFDictionary?
++        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
++              let facts = info as? [String: Any] else {
++            return .unknown
++        }
++        if let team = facts[kSecCodeInfoTeamIdentifier as String] as? String, !team.isEmpty {
++            return .team(team)
++        }
++        if let certificates = facts[kSecCodeInfoCertificates as String] as? [SecCertificate],
++           let leaf = certificates.first {
++            guard #available(macOS 10.15, *) else {
++                return .unknown
++            }
++            let bytes = SecCertificateCopyData(leaf) as Data
++            let sha1 = Insecure.SHA1.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
++            return .certificate(sha1)
++        }
++        return .adhoc
++    }
++
++    static func defaultServerRequirement() -> String {
++        return serverRequirement(for: currentSelfSigning())
++    }
++
+     struct Peer: Hashable {
+         let pid: pid_t
+         let pidVersion: UInt32
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/TelegramAgentEnvironment.swift b/Packages/LocalAgent/Sources/LocalAgent/TelegramAgentEnvironment.swift
+index 9ba9107e701f02e2ac0771bf243a798868234013..880d2543a35665efda8adfec6953fc25ad5298ac 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/TelegramAgentEnvironment.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/TelegramAgentEnvironment.swift
+@@ -379,6 +379,9 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
+     static let savedAliases: Set<String> = ["me", "self", "saved", "saved messages", "@me"]
+ 
+     func agentCanSee(_ peerId: PeerId) -> Bool {
++        if LocalAgentHooks.shared?.isHiddenChat?(peerId) == true {
++            return false
++        }
+         return !HiddenChatsContext.context(for: context.account).current.hiddenPeerIds.contains(peerId)
+     }
+ 
+diff --git a/Packages/LocalAgent/Tests/LocalAgentTests/LocalAgentPeerTrustTests.swift b/Packages/LocalAgent/Tests/LocalAgentTests/LocalAgentPeerTrustTests.swift
+index 59cea0255322588adfaec02d95792d6f56b7e684..64b391b5a8a1ee24d78b71feadae898e28490f7b 100644
+--- a/Packages/LocalAgent/Tests/LocalAgentTests/LocalAgentPeerTrustTests.swift
++++ b/Packages/LocalAgent/Tests/LocalAgentTests/LocalAgentPeerTrustTests.swift
+@@ -205,4 +205,21 @@ final class LocalAgentPeerTrustTests: LocalAgentTestCase {
+         }
+         XCTAssertEqual(trust.validityChecks, 6)
+     }
++
++    func testServerRequirementMatchesSigningVariants() {
++        let cases: [(LocalAgentSelfSigning, String)] = [
++            (.team("6N38VWS5BX"), "identifier \"org.telegram.agent-harness\" and anchor apple generic and certificate leaf[subject.OU] = \"6N38VWS5BX\""),
++            (.team("AF4N4AKWPQ"), "identifier \"org.telegram.agent-harness\" and anchor apple generic and certificate leaf[subject.OU] = \"AF4N4AKWPQ\""),
++            (.certificate("83f87975852cbdafc7fd9b55ae44618c2e4bdfb7"), "identifier \"org.telegram.agent-harness\" and certificate leaf = H\"83f87975852cbdafc7fd9b55ae44618c2e4bdfb7\""),
++            (.adhoc, "identifier \"org.telegram.agent-harness\""),
++            (.unknown, "identifier \"org.telegram.agent-harness\" and anchor apple generic and certificate leaf[subject.OU] = \"6N38VWS5BX\"")
++        ]
++        for (signing, expected) in cases {
++            let text = LocalAgentPeerTrust.serverRequirement(for: signing)
++            XCTAssertEqual(text, expected)
++            var compiled: SecRequirement?
++            XCTAssertEqual(SecRequirementCreateWithString(text as CFString, [], &compiled), errSecSuccess, text)
++            XCTAssertNotNil(compiled)
++        }
++    }
+ }
 diff --git a/Sources/HarnessCore/ClientPeer.swift b/Sources/HarnessCore/ClientPeer.swift
-index 2dc27b95edd4f1ff1919b0f66ceacd3218cfa92a..6395ab35de509df3fe23f4e06afcbc8d217d0669 100644
+index b53064a677755e06269baad065fa0f402b1e6ee5..7d524d8e48a57beca8477771c34c116c696a70cf 100644
 --- a/Sources/HarnessCore/ClientPeer.swift
 +++ b/Sources/HarnessCore/ClientPeer.swift
 @@ -1,3 +1,4 @@
@@ -118,24 +516,28 @@ index 2dc27b95edd4f1ff1919b0f66ceacd3218cfa92a..6395ab35de509df3fe23f4e06afcbc8d
      }
  
      public static func scope(verdict: () -> ClientPeerVerdict, override: Bool, selfSigned: Bool, forceSetup: Bool) -> ClientScope {
-@@ -193,9 +262,10 @@ public enum ClientPeer {
-         var verdict = ClientPeerVerdict.stranger
-         var code: SecCode?
-         if SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: tokenData] as CFDictionary, [], &code) == errSecSuccess, let code {
-+            let active = ClientPeer.requirements(for: selfSigning)
-             let released = satisfies(code, developerIDRequirement)
--            let signed = satisfies(code, identity)
--            verdict = ClientPeer.verdict(signed: signed, current: signed && satisfies(code, requirement), released: released, signing: released ? signing(code) : nil, setupTool: !signed && satisfies(code, setupRequirement))
-+            let signed = satisfies(code, active.identity)
-+            verdict = ClientPeer.verdict(signed: signed, current: signed && satisfies(code, active.requirement), released: released, signing: released ? signing(code) : nil, setupTool: !signed && satisfies(code, active.setupRequirement))
+@@ -191,12 +260,13 @@ public enum ClientPeer {
          }
+         lock.unlock()
+         var code: SecCode?
+-        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: tokenData] as CFDictionary, [], &code) == errSecSuccess, let code else {
++guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: tokenData] as CFDictionary, [], &code) == errSecSuccess, let code else {
+             return .stranger
+         }
++        let active = ClientPeer.requirements(for: selfSigning)
+         let released = satisfies(code, developerIDRequirement)
+-        let signed = satisfies(code, identity)
+-        let verdict = ClientPeer.verdict(signed: signed, current: signed && satisfies(code, requirement), released: released, signing: released ? signing(code) : nil, setupTool: !signed && satisfies(code, setupRequirement))
++        let signed = satisfies(code, active.identity)
++        let verdict = ClientPeer.verdict(signed: signed, current: signed && satisfies(code, active.requirement), released: released, signing: released ? signing(code) : nil, setupTool: !signed && satisfies(code, active.setupRequirement))
          lock.lock()
          if verdicts.count > 64 {
+             verdicts.removeAll()
 diff --git a/Sources/HarnessCore/TelegramApps.swift b/Sources/HarnessCore/TelegramApps.swift
-index bf0d4250f07720592798a75b89ce1d1759e4ce02..5a2e49ca0be444c4eba2e36d9e394388d5e866bd 100644
+index 541523200eface5d84e5f5f73df7451b4cec3ba6..6fe7c5a2901961bb50492c7999a8ae0e5e83f27e 100644
 --- a/Sources/HarnessCore/TelegramApps.swift
 +++ b/Sources/HarnessCore/TelegramApps.swift
-@@ -20,6 +20,9 @@ public struct TelegramApp: Equatable {
+@@ -22,6 +22,9 @@ public struct TelegramApp: Equatable {
          if bundleIdentifier == "com.tdesktop.Telegram" {
              return "Telegram Desktop"
          }
@@ -145,7 +547,7 @@ index bf0d4250f07720592798a75b89ce1d1759e4ce02..5a2e49ca0be444c4eba2e36d9e394388
          guard bundleIdentifier == TelegramApps.bundleIdentifier else {
              return url.deletingPathExtension().lastPathComponent
          }
-@@ -35,11 +38,13 @@ public enum TelegramAppProblem: Equatable {
+@@ -37,12 +40,14 @@ public enum TelegramAppProblem: Equatable {
  
  public enum TelegramApps {
      public static let bundleIdentifier = "ru.keepcoder.Telegram"
@@ -153,6 +555,7 @@ index bf0d4250f07720592798a75b89ce1d1759e4ce02..5a2e49ca0be444c4eba2e36d9e394388
 +    public static let supportedBundleIdentifiers = [bundleIdentifier, taugramBundleIdentifier]
      public static let otherBundleIdentifiers = ["com.tdesktop.Telegram", "org.telegram.desktop"]
      public static let harnessMarker = "Contents/Resources/LocalAgent_LocalAgent.bundle"
+     public static let appStoreReceipt = "Contents/_MASReceipt"
  
      public static var allBundleIdentifiers: [String] {
 -        return [bundleIdentifier] + otherBundleIdentifiers
@@ -160,26 +563,26 @@ index bf0d4250f07720592798a75b89ce1d1759e4ce02..5a2e49ca0be444c4eba2e36d9e394388
      }
  
      public static var downloadWebURL: URL {
-@@ -52,7 +57,7 @@ public enum TelegramApps {
+@@ -55,7 +60,7 @@ public enum TelegramApps {
          }
          let build = info["CFBundleVersion"] as? String ?? ""
          let version = info["CFBundleShortVersionString"] as? String ?? ""
 -        let harness = identifier == bundleIdentifier && (fileManager.fileExists(atPath: url.appendingPathComponent(harnessMarker).path) || isHarnessBuildNumber(build))
 +        let harness = supportedBundleIdentifiers.contains(identifier) && (fileManager.fileExists(atPath: url.appendingPathComponent(harnessMarker).path) || isHarnessBuildNumber(build))
-         return TelegramApp(url: url.standardizedFileURL, bundleIdentifier: identifier, version: version, build: build, isHarness: harness)
+         let appStore = fileManager.fileExists(atPath: url.appendingPathComponent(appStoreReceipt).path)
+         return TelegramApp(url: url.standardizedFileURL, bundleIdentifier: identifier, version: version, build: build, isHarness: harness, isAppStore: appStore)
      }
- 
-@@ -88,10 +93,10 @@ public enum TelegramApps {
-             return nil
+@@ -97,10 +102,10 @@ public enum TelegramApps {
          }
-         let harness = installed.first { $0.isHarness }
+         let works: (TelegramApp) -> Bool = { connects($0, appStoreReachable: appStoreReachable) }
+         let harness = installed.first(where: works)
 -        if let refusedApp = refused.first(where: { $0.bundleIdentifier == bundleIdentifier }) {
 +        if let refusedApp = refused.first(where: { supportedBundleIdentifiers.contains($0.bundleIdentifier) }) {
-             return refusedApp.isHarness ? .refused(refusedApp) : .wrongBuildRunning(refusedApp, harness: harness)
+             return works(refusedApp) ? .refused(refusedApp) : .wrongBuildRunning(refusedApp, harness: harness)
          }
 -        let runningTelegram = running.filter { $0.bundleIdentifier == bundleIdentifier }
 +        let runningTelegram = running.filter { supportedBundleIdentifiers.contains($0.bundleIdentifier) }
-         if !runningTelegram.isEmpty, !runningTelegram.contains(where: { $0.isHarness }) {
+         if !runningTelegram.isEmpty, !runningTelegram.contains(where: works) {
              return .wrongBuildRunning(runningTelegram[0], harness: harness)
          }
 diff --git a/Tests/HarnessCoreTests/ClientRoutePolicyTests.swift b/Tests/HarnessCoreTests/ClientRoutePolicyTests.swift
@@ -218,10 +621,10 @@ index c6622d32fcf0d4ab26d90784a48683ee2c8aff1d..a69607750206034e4e5c5e2189d79401
          let hardened = ClientPeerSigning(flags: SecCodeSignatureFlags.runtime.rawValue, debuggable: false)
          let plain = ClientPeerSigning(flags: 0, debuggable: false)
 diff --git a/Tests/HarnessCoreTests/TelegramAppsTests.swift b/Tests/HarnessCoreTests/TelegramAppsTests.swift
-index 983c53182698ccc560024376fad33dcdadd83f3a..36746028f5ba9a4f3e3de8909ca0a3376eae1f95 100644
+index d1a62e9c92de3be63ffc275e4c507e8286bd46e9..296b984379c4ff748e0a1bba462ce48005a1223d 100644
 --- a/Tests/HarnessCoreTests/TelegramAppsTests.swift
 +++ b/Tests/HarnessCoreTests/TelegramAppsTests.swift
-@@ -45,6 +45,11 @@ final class TelegramAppsTests: XCTestCase {
+@@ -48,6 +48,11 @@ final class TelegramAppsTests: XCTestCase {
          XCTAssertEqual(regular.title, "Telegram 12.10")
          XCTAssertTrue(try XCTUnwrap(TelegramApps.app(at: makeApp("Debug", build: "283456", localAgent: true))).isHarness)
          XCTAssertTrue(try XCTUnwrap(TelegramApps.app(at: makeApp("CI", build: "283456.4015"))).isHarness)
@@ -233,7 +636,7 @@ index 983c53182698ccc560024376fad33dcdadd83f3a..36746028f5ba9a4f3e3de8909ca0a337
          let desktop = try XCTUnwrap(TelegramApps.app(at: makeApp("Telegram Desktop", identifier: "com.tdesktop.Telegram", build: "1.2", localAgent: true)))
          XCTAssertFalse(desktop.isHarness)
          XCTAssertEqual(desktop.title, "Telegram Desktop")
-@@ -94,6 +99,9 @@ final class TelegramAppsTests: XCTestCase {
+@@ -124,6 +129,9 @@ final class TelegramAppsTests: XCTestCase {
      func testRefusedHarness() {
          let harness = app("Telegram", harness: true)
          XCTAssertEqual(TelegramApps.problem(installed: [harness], running: [harness], refused: [harness], connected: false), .refused(harness))
