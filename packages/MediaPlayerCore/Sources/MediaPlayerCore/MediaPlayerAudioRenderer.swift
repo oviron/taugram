@@ -6,7 +6,7 @@ import TelegramCore
 import TelegramMediaPlayer
 import ObjcUtils
 
-func perceptualAudioGain(for volume: Float) -> Float {
+public func perceptualAudioGain(for volume: Float) -> Float {
     guard volume.isFinite else {
         return 0
     }
