@@ -101,9 +101,8 @@ prepare_secrets() {
 check_static() {
     if [ -f scripts/prepare-telegram-ios.sh ]; then
         sh scripts/prepare-telegram-ios.sh
-    else
-        sh scripts/taugram-core-patch.sh apply
     fi
+    sh scripts/taugram-core-patch.sh apply
     if [ -s scripts/telegram-ios-taugram.patch ]; then
         git -C submodules/telegram-ios apply --reverse --check "$ROOT_DIR/scripts/telegram-ios-taugram.patch"
     fi
@@ -270,9 +269,8 @@ local_build() {
 
     if [ -f scripts/prepare-telegram-ios.sh ]; then
         sh scripts/prepare-telegram-ios.sh
-    else
-        sh scripts/taugram-core-patch.sh apply
     fi
+    sh scripts/taugram-core-patch.sh apply
     if [ -f scripts/taugram-dictator-patch.sh ]; then
         sh scripts/taugram-dictator-patch.sh apply
     fi

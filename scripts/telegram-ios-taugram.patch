@@ -11,40 +11,6 @@ index 6e92795fe54fb12506144f2ecc236d6c32c55c24..9572cf06b4bbb1a8a7c2df8fb302080c
      declareEncodable(ReplyMarkupMessageAttribute.self, f: { ReplyMarkupMessageAttribute(decoder: $0) })
      declareEncodable(OutgoingChatContextResultMessageAttribute.self, f: { OutgoingChatContextResultMessageAttribute(decoder: $0) })
      declareEncodable(HttpReferenceMediaResource.self, f: { HttpReferenceMediaResource(decoder: $0) })
-diff --git a/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift b/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift
-index 52a6edee290aef51e8ad7901cc76e15a28306520..9b1d937ec9ef78b264bfc3f22f868f6f6bd5a818 100644
---- a/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift
-+++ b/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift
-@@ -766,9 +766,10 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
-     }
- }
- 
--private let sharedQueue = Queue()
-+private let accountManagerSharedQueue = Queue() // Taugram
- 
- public final class AccountManager<Types: AccountManagerTypes> {
-+    public static var sharedQueue: Queue { return accountManagerSharedQueue } // Taugram
-     public let basePath: String
-     public let mediaBox: MediaBox
-     private let queue: Queue
-@@ -781,7 +782,7 @@ public final class AccountManager<Types: AccountManagerTypes> {
-     }
-     
-     public init(basePath: String, isTemporary: Bool, isReadOnly: Bool, useCaches: Bool, removeDatabaseOnError: Bool, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters? = nil) {
--        self.queue = sharedQueue
-+        self.queue = accountManagerSharedQueue // Taugram
-         self.basePath = basePath
-         var temporarySessionId: Int64 = 0
-         arc4random_buf(&temporarySessionId, 8)
-@@ -821,7 +822,7 @@ public final class AccountManager<Types: AccountManagerTypes> {
-     }
-     
-     public static func openReadOnly(basePath: String, useCaches: Bool, removeDatabaseOnError: Bool, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters? = nil) -> AccountManager<Types>? {
--        let queue = sharedQueue
-+        let queue = accountManagerSharedQueue // Taugram
-         var temporarySessionId: Int64 = 0
-         arc4random_buf(&temporarySessionId, 8)
-         var impl: AccountManagerImpl<Types>?
 diff --git a/submodules/TelegramCore/Sources/Network/FetchV2.swift b/submodules/TelegramCore/Sources/Network/FetchV2.swift
 index c916f267d9232cea1f3362aa5c365174531b46b4..537f7c9be91e7947c470b257d33ee84c7d5fe9c3 100644
 --- a/submodules/TelegramCore/Sources/Network/FetchV2.swift
@@ -108,7 +74,7 @@ index 22a5128f21667ea9a35c5c69c454bab15b593e41..4aa9706e8c3979a21745e64f11cb62c1
                                  default:
                                      return .complete()
 diff --git a/submodules/TelegramCore/Sources/State/Core/SyncCoreReadStateExecutors.swift b/submodules/TelegramCore/Sources/State/Core/SyncCoreReadStateExecutors.swift
-index 737a85f0da92bf77381417327202edfa0d99075d..b8e63c2900df7b97610d1b4318391cf131a657b2 100644
+index 66539c652a592438ed2c9f30c9637fbdc7711f2a..f1b8b645a8a18c7d0cf3ea61444a502d82ddb5b0 100644
 --- a/submodules/TelegramCore/Sources/State/Core/SyncCoreReadStateExecutors.swift
 +++ b/submodules/TelegramCore/Sources/State/Core/SyncCoreReadStateExecutors.swift
 @@ -139,6 +139,9 @@ private func syncCorePeerReadPush(postbox: Postbox, network: Network, peerId: Pe
@@ -132,7 +98,7 @@ index 737a85f0da92bf77381417327202edfa0d99075d..b8e63c2900df7b97610d1b4318391cf1
          guard let peer = transaction.getPeer(peerId), let inputPeer = apiInputPeer(peer) else {
              return nil
 diff --git a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
-index 436b47dbb574c59c29f6dfb81ebd567e92b9f39d..ca9b622b2f2e476ba53c775e483134beeb5d6e82 100644
+index 40a0f7376bb8726ed6e94462b3f6e56641c2324f..af4697badc824547105d1abf284649fdfeb25326 100644
 --- a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
 +++ b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
 @@ -1044,6 +1044,14 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
@@ -905,10 +871,10 @@ index 9f5454550e3c181399365518cedf87c0d13d219b..985958115d97bce5f374bf9b1dce7ea5
                                                  transaction.deleteMessagesInRange(peerId: peerId, namespace: minAvailableMessageId.namespace, minId: 1, maxId: minAvailableMessageId.id, forEachMedia: { media in
                                                      addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
 diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Wallet/Wallet.swift b/submodules/TelegramCore/Sources/TelegramEngine/Wallet/Wallet.swift
-index a9f05c31362e510ee15e460c90d89bf56c1e97c7..0c7b9d8063369ab98dd084b326a10b7193796bfc 100644
+index 86182891524e5f3fa22b306eee4af27f0603422c..bfc23b5be9052c8c092a3b76bf065a1b6cd6917d 100644
 --- a/submodules/TelegramCore/Sources/TelegramEngine/Wallet/Wallet.swift
 +++ b/submodules/TelegramCore/Sources/TelegramEngine/Wallet/Wallet.swift
-@@ -437,6 +437,7 @@ public enum WalletSendTransferError: Error, Equatable, Sendable {
+@@ -440,6 +440,7 @@ public enum WalletSendTransferError: Error, Equatable, Sendable {
  }
  
  public enum WalletGetStateError: Error {
@@ -916,7 +882,7 @@ index a9f05c31362e510ee15e460c90d89bf56c1e97c7..0c7b9d8063369ab98dd084b326a10b71
      case generic
  }
  
-@@ -673,7 +674,10 @@ func _internal_getExistingWaltBalance(account: Account) -> Signal<WalletExisting
+@@ -677,7 +678,10 @@ func _internal_getExistingWaltBalance(account: Account) -> Signal<WalletExisting
  
  func _internal_getWalletState(account: Account) -> Signal<WalletState, WalletGetStateError> {
      return account.network.request(Api.functions.wallet.getState())
@@ -945,10 +911,10 @@ index 01bec102c62b823a0e6196cfe8c1b079c10d1211..840b7272fc180e0945112650810bd83e
              return true
          } else if let group = self.peers[self.id.peerId] as? TelegramGroup, group.flags.contains(.copyProtectionEnabled) {
 diff --git a/submodules/WalletContext/Sources/WalletContextImpl.swift b/submodules/WalletContext/Sources/WalletContextImpl.swift
-index aa559d1cb825498fa59c2657f894b8deef203de3..fa91be445188b7bf6fa16e4b3940bbb6280d3c74 100644
+index 2d3d61a386b4c422eec700340bc27cebf7d21d2a..48c3c5c80f290fd10eb1a8c89b8c964ebe708543 100644
 --- a/submodules/WalletContext/Sources/WalletContextImpl.swift
 +++ b/submodules/WalletContext/Sources/WalletContextImpl.swift
-@@ -90,6 +90,8 @@ actor WalletContextImpl {
+@@ -91,6 +91,8 @@ actor WalletContextImpl {
      var serverStateRefreshRequested = false
      var serverStateMutationRevision: UInt64 = 0
      var serverStateNeedsActivation = false
@@ -957,7 +923,7 @@ index aa559d1cb825498fa59c2657f894b8deef203de3..fa91be445188b7bf6fa16e4b3940bbb6
      
      var transactionHistory = WalletTransactionHistory()
      var preparedTransfers: [String: PreparedEngineTransferRecord] = [:]
-@@ -273,10 +275,16 @@ actor WalletContextImpl {
+@@ -277,10 +279,16 @@ actor WalletContextImpl {
          guard revision > self.latestEnvironmentRevision else { return }
          let wasNetworkUsable = self.canUseNetworkRuntime
          let becameForeground = foreground && !self.isApplicationInForeground
@@ -974,7 +940,7 @@ index aa559d1cb825498fa59c2657f894b8deef203de3..fa91be445188b7bf6fa16e4b3940bbb6
          if !accountIsCurrent {
              self.discardPendingTransferRegistrations()
              self.authorization.invalidate()
-@@ -326,6 +334,8 @@ actor WalletContextImpl {
+@@ -330,6 +338,8 @@ actor WalletContextImpl {
          guard !self.isShutdown else { return }
          guard revision > self.latestWalletStateRevision else { return }
          self.latestWalletStateRevision = revision
@@ -983,7 +949,7 @@ index aa559d1cb825498fa59c2657f894b8deef203de3..fa91be445188b7bf6fa16e4b3940bbb6
          guard self.isStoredStateRestored else {
              self.pendingInitialServerWalletState = (value, true)
              return
-@@ -506,10 +516,15 @@ actor WalletContextImpl {
+@@ -510,10 +520,15 @@ actor WalletContextImpl {
      private var needsServerWalletStateRefresh: Bool {
          (self.serverWalletState == nil || self.serverStateNeedsActivation)
              && self.currentState.activeOperation?.defersServerWalletState != true
@@ -1000,7 +966,7 @@ index aa559d1cb825498fa59c2657f894b8deef203de3..fa91be445188b7bf6fa16e4b3940bbb6
          if self.serverStateTask != nil {
              if forceRefreshAfterCurrent {
                  self.serverStateRefreshRequested = true
-@@ -586,6 +601,12 @@ actor WalletContextImpl {
+@@ -590,6 +605,12 @@ actor WalletContextImpl {
              self.serverStateRetryTask = nil
              self.applyServerWalletState(value, forceActivation: promotedReplacement, balanceOverlayRevision: balanceOverlayRevision)
          } catch is CancellationError {
@@ -1013,7 +979,7 @@ index aa559d1cb825498fa59c2657f894b8deef203de3..fa91be445188b7bf6fa16e4b3940bbb6
          } catch {
              self.logger.error("wallet_state_failed", error)
              if !self.isShutdown,
-@@ -653,6 +674,8 @@ actor WalletContextImpl {
+@@ -657,6 +678,8 @@ actor WalletContextImpl {
              return
          }
          self.deferredServerWalletState = nil
@@ -1022,7 +988,7 @@ index aa559d1cb825498fa59c2657f894b8deef203de3..fa91be445188b7bf6fa16e4b3940bbb6
          self.serverStateRetryTask?.cancel()
          self.serverStateRetryTask = nil
          self.serverWalletState = value
-@@ -1558,13 +1581,15 @@ actor WalletContextImpl {
+@@ -1573,13 +1596,15 @@ actor WalletContextImpl {
                self.needsServerWalletStateRefresh else {
              return
          }
