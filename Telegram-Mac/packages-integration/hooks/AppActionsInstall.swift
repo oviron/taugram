@@ -277,9 +277,6 @@ func installAppActions() {
         }
         return true
     }
-    AppActions.register(.aiAssistantResolveAnimatedEmojies) { context, emojis in
-        context.diceCache.animatedEmojies(matchingVariantsOf: emojis)
-    }
     AppActions.register(.inviteLinksShareLink) { context, input in
         if let modal = ShareModalController(ShareLinkObject(context as! AccountContext, link: input.0)) {
             showModal(with: modal, for: input.1)
