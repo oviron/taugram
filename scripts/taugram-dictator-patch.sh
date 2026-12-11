@@ -116,7 +116,7 @@ apply_patches() {
     fi
     conflicts="$(GIT_INDEX_FILE="$tmp/merge.index" harness_git diff --name-only --diff-filter=U)"
     [ -n "$conflicts" ] ||
-        die "The patch could not be merged: the blobs it was made from are not in this clone. Apply it with git -C tools/agent-harness apply --reject scripts/dictator-taugram.patch and fix the .rej hunks by hand."
+        die "The patch could not be merged: the blobs it was made from are not in this clone. Apply it with git -C tools/agent-harness apply --reject ../../scripts/dictator-taugram.patch and fix the .rej hunks by hand."
     printf 'Resolve the conflict markers in tools/agent-harness:\n%s\nthen run sh scripts/taugram-dictator-patch.sh export\n' "$conflicts" >&2
     exit 1
 }
