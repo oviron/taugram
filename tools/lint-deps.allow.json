@@ -287,5 +287,8 @@
   "TauSpeechEngine -> FluidAudio": "On-device Parakeet speech recognition backend inside XPC service",
   "TauSpeechEngine -> TauSpeechProtocol": "Shared XPC protocol between TauSpeechEngine and TauSpeech",
   "TauSpeechEngine -> WhisperKit": "On-device Whisper speech recognition backend inside XPC service",
-  "NotificationsCore -> TauSettings": "Taugram chat lock hides previews, images and replies in notifications"
+  "NotificationsCore -> TauSettings": "Taugram chat lock hides previews, images and replies in notifications",
+  "ChatListUI -> TauSettings": "Taugram chat lock and Hide News in the chat list",
+  "PeerInfoUI -> TauSettings": "Taugram peer ID row and chat lock in profiles",
+  "TauSettings -> ApiCredentials": "Taugram updater reads the configured application container"
 }

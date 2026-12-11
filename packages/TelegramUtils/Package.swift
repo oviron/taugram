@@ -42,6 +42,7 @@ let package = Package(
             dependencies: common + [
                 "LocalizedDateFormatting",
                 "RepliesPeerIds",
+                "PeerPresenceRefresh",
                 .product(name: "TelegramThemeShare", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContextShare", package: "TelegramContext", condition: nil),
             ],

@@ -5,7 +5,7 @@ import TelegramCore
 import TelegramContext
 import TelegramTheme
 import LocalAnimations
-import AlertsUI
+import BasicAlerts
 import TauSettings
 
 func tauLockedChatText() -> NSAttributedString {

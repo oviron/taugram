@@ -11,6 +11,7 @@ let deps: [(String, String)] = [
     ("TauSettings", "../TauSettings"),
     ("TauSpeech", "../TauSpeech"),
     ("AlertsUI", "../AlertsUI"),
+    ("ApiCredentials", "../ApiCredentials"),
 ]
 
 let package = Package(
