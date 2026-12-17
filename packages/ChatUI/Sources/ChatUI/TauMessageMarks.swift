@@ -46,20 +46,21 @@ private func editHistoryVersions(message: Message, history: TauEditHistoryMessag
     return versions
 }
 
-private final class TauEditHistoryModalController: ModalViewController {
+final class TauEditHistoryModalController: ModalViewController {
     private let versions: [(title: String, text: String)]
 
     init(versions: [(title: String, text: String)]) {
         self.versions = versions
         super.init(frame: NSMakeRect(0, 0, 380, 420))
-        self.bar = .init(height: 50)
+        self.bar = .init(height: 0)
     }
 
     override var modalHeader: (left: ModalHeaderData?, center: ModalHeaderData?, right: ModalHeaderData?)? {
         let left = ModalHeaderData(image: theme.icons.modalClose, handler: { [weak self] in
             self?.close()
         })
-        return (left, nil, nil)
+        //TODOLANG
+        return (left, ModalHeaderData(title: "Edit History"), nil)
     }
 
     override var dynamicSize: Bool {
@@ -68,9 +69,6 @@ private final class TauEditHistoryModalController: ModalViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        //TODOLANG
-        self.setCenterTitle("Edit History")
-
         let scrollView = ScrollView(frame: self.bounds)
         scrollView.autoresizingMask = [.width, .height]
         scrollView.backgroundColor = theme.colors.listBackground
@@ -84,7 +82,8 @@ private final class TauEditHistoryModalController: ModalViewController {
         let documentView = View(frame: NSMakeRect(0, 0, contentWidth, 0))
         documentView.backgroundColor = theme.colors.listBackground
 
-        var y: CGFloat = 16
+        let modalHeaderHeight: CGFloat = 56
+        var y: CGFloat = modalHeaderHeight + 16
         for version in self.versions {
             let headerLayout = TextViewLayout(.initialize(string: version.title, color: theme.colors.listGrayText, font: .normal(.small)), maximumNumberOfLines: 2)
             headerLayout.measure(width: innerWidth)
