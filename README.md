@@ -13,6 +13,8 @@ Taugram is a fork of [Telegram for macOS](https://github.com/macosswift/telegram
 
 Taugram is not affiliated with Telegram.
 
+> **Fork note (`oviron/taugram`):** Releases from this fork are built **without Dictator** (Telegram's built-in AI agent, `LocalAgent`, and `AIAssistantUI`). For builds with Dictator, see upstream [kidzyaka/taugram](https://github.com/kidzyaka/taugram).
+
 ## Features
 
 ### Everyday

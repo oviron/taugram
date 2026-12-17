@@ -657,24 +657,15 @@ jobs:
             else
               REVISION="${TAG#v${VERSION}-${BUILD}}"
               REVISION="${REVISION#-}"
-              DRAFT_FLAG=()
-              if [ -n "$VARIANT" ]; then
-                DRAFT_FLAG=(--draft)
-                DRAFT=true
-              fi
-              gh release create "$TAG" "$OUT/${NAME}.dmg" "$OUT/${NAME}.zip" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" "${DRAFT_FLAG[@]}" --target "$SHA" --title "Taugram ${VERSION} (${BUILD})${REVISION:+ ${REVISION}}" --generate-notes || continue
+              gh release create "$TAG" "$OUT/${NAME}.dmg" "$OUT/${NAME}.zip" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" --target "$SHA" --title "Taugram ${VERSION} (${BUILD})${REVISION:+ ${REVISION}}" --generate-notes || continue
             fi
             sleep $((RANDOM % 20 + 10))
             gh release download "$TAG" -p SHA256SUMS -p SHA256SUMS.sig -D "$OUT/published" || continue
             if cmp -s "$OUT/SHA256SUMS" "$OUT/published/SHA256SUMS" && cmp -s "$OUT/SHA256SUMS.sig" "$OUT/published/SHA256SUMS.sig"; then
-              if [ "$DRAFT" = "true" ] && [ -z "$VARIANT" ]; then
+              if [ "$DRAFT" = "true" ]; then
                 gh release edit "$TAG" --target "$SHA" --draft=false || continue
               fi
-              if [ "$DRAFT" = "true" ] && [ -n "$VARIANT" ]; then
-                echo "Uploaded the $VARIANT build to draft $TAG; the standard build publishes it"
-              else
-                echo "Published $TAG with a signed SHA256SUMS"
-              fi
+              echo "Published $TAG with a signed SHA256SUMS"
               exit 0
             fi
             echo "SHA256SUMS on $TAG was replaced by another job; merging again"
