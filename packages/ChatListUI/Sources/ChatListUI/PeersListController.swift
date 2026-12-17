@@ -1328,13 +1328,17 @@ public class PeerListContainerView : Control {
         
         let openAppsPlacement: ChatListOpenAppsPlacement? = openAppsButton == nil ? nil : ChatListOpenAppsPlacement(containerWidth: size.width, windowButtonsInset: windowButtonsInset, titleRowHeight: self.statusHeight, searchRowY: self.searchRowY, searchHeight: 30)
         let openAppsTitleReserve = openAppsPlacement?.titleLeadingReserve ?? 0
-        let controlsInset = max(folderSidebarWindowControlsInset ?? 0, openAppsTitleReserve)
+        let ghostPlacement = TauGhostButtonPlacement(windowButtonsInset: windowButtonsInset, openAppsTitleReserve: openAppsTitleReserve, isVisible: !tauGhostButton.isHidden) // Taugram
+        let controlsInset = max(folderSidebarWindowControlsInset ?? 0, openAppsTitleReserve, ghostPlacement.titleLeadingReserve) // Taugram
         var maxTitleWidth: CGFloat = max(size.width, 300) - 60 - controlsInset
         if let compose = self.compose {
             maxTitleWidth -= compose.view.frame.width
         }
         if let proxy = self.proxy {
             maxTitleWidth -= proxy.view.frame.width
+        }
+        if self.storiesItem != nil, let limit = ghostPlacement.titleWidthLimit(titleRowTrailingX: size.width - 14 - 30 * (self.proxy == nil ? 1 : 2) - 4, storiesWidth: 59) { // Taugram
+            maxTitleWidth = min(maxTitleWidth, limit)
         }
         
         self.titleView.updateState(state, arguments: arguments, communityTitle: self.communityTitle, maxWidth: maxTitleWidth, animated: transition.isAnimated)
@@ -1413,7 +1417,7 @@ public class PeerListContainerView : Control {
             transition.updateAlpha(view: compose, alpha: inlineCommunityOptions || state.splitState == .minimisize ? 1 : progress)
         }
         
-        transition.updateFrame(view: tauGhostButton, frame: CGRect(origin: NSMakePoint(14, controlPoint.y), size: componentSize)) // Taugram
+        transition.updateFrame(view: tauGhostButton, frame: CGRect(origin: NSMakePoint(ghostPlacement.x, controlPoint.y), size: componentSize)) // Taugram
         transition.updateAlpha(view: tauGhostButton, alpha: inlineBackButton ? 0 : progress) // Taugram
 
         if let view = forumTitle {
