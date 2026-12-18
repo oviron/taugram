@@ -924,9 +924,6 @@ private struct TauUpdateInstaller {
         guard stageDirectory.isIntact, let candidate = stageDirectory.identity(of: name), TauFileIdentity(path: next.path) == candidate else {
             return .failure(.unpack(name))
         }
-        guard TauQuarantine.strip(next) else {
-            return .failure(.unpack(TauQuarantine.attribute))
-        }
         let signed = TauUpdateInstaller.execute("/usr/bin/codesign", ["--verify", "--deep", "--strict", next.path])
         guard signed.status == 0 else {
             return .failure(.codesign(signed.output))
@@ -939,6 +936,9 @@ private struct TauUpdateInstaller {
         }
         if let error = TauUpdateInstaller.keepLocalSignature(next, running: runningSigner) {
             return .failure(error)
+        }
+        guard TauQuarantine.strip(next) else {
+            return .failure(.unpack(TauQuarantine.attribute))
         }
         guard stageDirectory.isIntact, stageDirectory.identity(of: name) == candidate else {
             return .failure(.unpack(name))
