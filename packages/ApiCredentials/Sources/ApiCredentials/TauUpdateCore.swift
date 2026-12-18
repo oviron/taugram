@@ -590,6 +590,10 @@ public struct TauFileIdentity: Equatable {
         self.inode = inode
     }
 
+    public func isSameFile(asStored stored: TauFileIdentity) -> Bool {
+        return inode == stored.inode
+    }
+
     public init?(path: String) {
         var info = stat()
         guard lstat(path, &info) == 0 else {
@@ -758,10 +762,36 @@ public enum TauSwap {
         guard marker.destination == runningPath else {
             return .ignore
         }
-        if runningIdentity == marker.candidate, marker.phase == .exchanging, let runningStart = runningStart, runningStart >= marker.exchangedAfter {
+        if let runningIdentity = runningIdentity, runningIdentity.isSameFile(asStored: marker.candidate), marker.phase == .exchanging, let runningStart = runningStart, runningStart >= marker.exchangedAfter {
             return .removeStage
         }
         return marker.phase == .staged ? .removeStage : .keep
+    }
+
+    public enum StaleMarker: Equatable {
+        case removeMarker
+        case removeStage(String)
+    }
+
+    public static func isGeneratedStageName(_ name: String) -> Bool {
+        let suffix = name.dropFirst(stagePrefix.count)
+        return name.hasPrefix(stagePrefix) && suffix.count == 12 && suffix.unicodeScalars.allSatisfy { c in
+            (c >= "0" && c <= "9") || (c >= "A" && c <= "F")
+        }
+    }
+
+    public static func staleMarker(_ text: String?, destination: String, user: Int, inspect: (String) -> (info: TauFolderInfo, entries: [String])?) -> StaleMarker {
+        guard let text = text, let marker = Marker(text), marker.destination == destination else {
+            return .removeMarker
+        }
+        let name = (marker.stage as NSString).lastPathComponent
+        let parent = (destination as NSString).deletingLastPathComponent
+        guard isGeneratedStageName(name), marker.stage == (parent as NSString).appendingPathComponent(name),
+              let found = inspect(marker.stage), TauInstallLocation.isPrivateStage(found.info, user: user),
+              found.entries.count <= 1, found.entries.allSatisfy({ $0 == oldName || isBundleName($0) }) else {
+            return .removeMarker
+        }
+        return .removeStage(marker.stage)
     }
 
     public static func elapsedSeconds(_ text: String) -> Int? {
