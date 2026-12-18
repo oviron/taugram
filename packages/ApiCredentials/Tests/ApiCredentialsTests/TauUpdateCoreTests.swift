@@ -385,6 +385,10 @@ final class TauUpdateCoreTests: XCTestCase {
         let staged = TauSwap.Marker(stage: "/Applications/.Taugram-update-AB12", destination: "/Applications/Taugram.app", candidate: candidate, phase: .staged)
         let exchanging = TauSwap.Marker(stage: "/Applications/.Taugram-update-AB12", destination: "/Applications/Taugram.app", candidate: candidate, phase: .exchanging, exchangedAfter: 1000)
         XCTAssertEqual(TauSwap.cleanup(marker: exchanging, runningPath: "/Applications/Taugram.app", runningIdentity: candidate, runningStart: 1000), .removeStage)
+        let drifted = TauFileIdentity(device: 2, inode: 42)
+        XCTAssertEqual(TauSwap.cleanup(marker: exchanging, runningPath: "/Applications/Taugram.app", runningIdentity: drifted, runningStart: 1000), .removeStage)
+        XCTAssertEqual(TauSwap.cleanup(marker: exchanging, runningPath: "/Applications/Taugram.app", runningIdentity: drifted, runningStart: 999), .keep)
+        XCTAssertEqual(TauSwap.cleanup(marker: exchanging, runningPath: "/Applications/Taugram.app", runningIdentity: nil, runningStart: 2000), .keep)
         XCTAssertEqual(TauSwap.cleanup(marker: exchanging, runningPath: "/Applications/Taugram.app", runningIdentity: candidate, runningStart: 999), .keep)
         XCTAssertEqual(TauSwap.cleanup(marker: exchanging, runningPath: "/Applications/Taugram.app", runningIdentity: candidate, runningStart: nil), .keep)
         XCTAssertEqual(TauSwap.cleanup(marker: exchanging, runningPath: "/Applications/Taugram.app", runningIdentity: other, runningStart: 2000), .keep)
@@ -416,6 +420,39 @@ final class TauUpdateCoreTests: XCTestCase {
         for name in ["old.app", ".x.app", "-x.app", "a/b.app", "Taugram", ".app"] {
             XCTAssertFalse(TauSwap.isBundleName(name), name)
         }
+    }
+
+    func testStaleMarkerRecovery() {
+        let app = "/Applications/Taugram.app"
+        let stage = "/Applications/.Taugram-update-3720FAE9EFC4"
+        let own = TauFolderInfo(owner: 501, group: 20, permissions: 0o700, acl: "drwx------  3 me  admin  96 Dec 18 10:00 \(stage)\n")
+        let swapped: (String) -> (info: TauFolderInfo, entries: [String])? = { _ in (info: own, entries: [TauSwap.oldName]) }
+        let unpacked: (String) -> (info: TauFolderInfo, entries: [String])? = { _ in (info: own, entries: ["Taugram.app"]) }
+        func pending(_ stage: String, phase: TauSwap.Phase = .exchanging, after: Int = 1000) -> String? {
+            return TauSwap.Marker(stage: stage, destination: "/Applications/Taugram.app", candidate: TauFileIdentity(device: 16777233, inode: 799110550), phase: phase, exchangedAfter: after).text
+        }
+        XCTAssertEqual(TauSwap.staleMarker(pending(stage), destination: app, user: 501, inspect: swapped), .removeStage(stage))
+        XCTAssertEqual(TauSwap.staleMarker(pending(stage, after: Int.max), destination: app, user: 501, inspect: unpacked), .removeStage(stage))
+        XCTAssertEqual(TauSwap.staleMarker(pending(stage, phase: .staged), destination: app, user: 501, inspect: unpacked), .removeStage(stage))
+        XCTAssertEqual(TauSwap.staleMarker(pending(stage), destination: app, user: 501, inspect: { _ in (info: own, entries: []) }), .removeStage(stage))
+        XCTAssertEqual(TauSwap.staleMarker(pending(stage), destination: app, user: 501, inspect: { _ in nil }), .removeMarker)
+        XCTAssertEqual(TauSwap.staleMarker(nil, destination: app, user: 501, inspect: swapped), .removeMarker)
+        XCTAssertEqual(TauSwap.staleMarker("garbage", destination: app, user: 501, inspect: swapped), .removeMarker)
+        XCTAssertEqual(TauSwap.staleMarker(pending(stage), destination: "/Users/me/Applications/Taugram.app", user: 501, inspect: swapped), .removeMarker)
+        XCTAssertEqual(TauSwap.staleMarker(pending(stage), destination: app, user: 502, inspect: swapped), .removeMarker)
+        let shared = TauFolderInfo(owner: 501, group: 20, permissions: 0o755, acl: own.acl)
+        XCTAssertEqual(TauSwap.staleMarker(pending(stage), destination: app, user: 501, inspect: { _ in (info: shared, entries: [TauSwap.oldName]) }), .removeMarker)
+        XCTAssertEqual(TauSwap.staleMarker(pending(stage), destination: app, user: 501, inspect: { _ in (info: own, entries: ["notes.txt"]) }), .removeMarker)
+        XCTAssertEqual(TauSwap.staleMarker(pending(stage), destination: app, user: 501, inspect: { _ in (info: own, entries: [TauSwap.oldName, "Taugram.app"]) }), .removeMarker)
+        for other in ["/Users/me/.Taugram-update-3720FAE9EFC4", "/Applications/.Taugram-update-backup", "/Applications/.Taugram-update-3720fae9efc4", "/Applications/Other.app", "/Applications/x/../.Taugram-update-3720FAE9EFC4"] {
+            XCTAssertEqual(TauSwap.staleMarker(pending(other), destination: app, user: 501, inspect: swapped), .removeMarker, other)
+        }
+        var inspected = false
+        XCTAssertEqual(TauSwap.staleMarker(pending(stage + "/"), destination: app, user: 501, inspect: { _ in inspected = true; return (info: own, entries: []) }), .removeMarker)
+        XCTAssertEqual(TauSwap.staleMarker(pending("/Applications//.Taugram-update-3720FAE9EFC4"), destination: app, user: 501, inspect: { _ in inspected = true; return (info: own, entries: []) }), .removeMarker)
+        XCTAssertFalse(inspected)
+        XCTAssertTrue(TauSwap.isGeneratedStageName(".Taugram-update-3720FAE9EFC4"))
+        XCTAssertFalse(TauSwap.isGeneratedStageName(".Taugram-update-AB12"))
     }
 
     private func temporaryDirectory() throws -> URL {

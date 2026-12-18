@@ -831,7 +831,18 @@ private struct TauUpdateInstaller {
             }
         }
         if fm.fileExists(atPath: marker.path) {
-            guard let text = try? String(contentsOf: marker, encoding: .utf8), let pending = TauSwap.Marker(text), !fm.fileExists(atPath: pending.stage) else {
+            let text = try? String(contentsOf: marker, encoding: .utf8)
+            let stale = TauSwap.staleMarker(text, destination: app.path, user: Int(getuid())) { path in
+                guard let info = TauUpdater.folderInfo(path), let entries = try? fm.contentsOfDirectory(atPath: path) else {
+                    return nil
+                }
+                return (info: info, entries: entries)
+            }
+            if case let .removeStage(stage) = stale {
+                try? fm.removeItem(atPath: stage)
+            }
+            try? fm.removeItem(at: marker)
+            guard !fm.fileExists(atPath: marker.path) else {
                 return .failure(.launch)
             }
         }
