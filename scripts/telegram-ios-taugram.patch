@@ -312,9 +312,18 @@ index 4f072ed1996e935665e91b14e1c26535a2c1e9e9..2ad05d15386f7d5e55230bdc44932f0f
              channelIds.append(id)
          } else {
 diff --git a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
-index 5244f7b51f129609dabde94b66ae2766878c6915..bc07ee8551f21cd430d810e77575e4d5e043120e 100644
+index 5244f7b51f129609dabde94b66ae2766878c6915..aee90ae682a9724792ec40a8c17dc143e73a7e95 100644
 --- a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
 +++ b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
+@@ -43,7 +43,7 @@ extension ReplayContext {
+                                     combinedMaxIncomingReadId = max(combinedMaxIncomingReadId, maxIncomingReadId)
+                                 }
+ 
+-                                if combinedMaxIncomingReadId != 0 && id.id >= data.maxKnownMessageId {
++                                if combinedMaxIncomingReadId != 0 && id.id > combinedMaxIncomingReadId && id.id > data.maxKnownMessageId { // Taugram
+                                     data.maxKnownMessageId = id.id
+                                     data.incomingUnreadCount += 1
+ 
 @@ -328,7 +328,7 @@ extension ReplayContext {
          // An id that names no stored message names no chat: the counters that could count it are forgotten.
          let attributed = transaction.messageIdsForGlobalIds(ids).count
@@ -357,7 +366,7 @@ index 5244f7b51f129609dabde94b66ae2766878c6915..bc07ee8551f21cd430d810e77575e4d5
          // A fetch in flight may be bringing the message with its old content, over the edited one or, with none stored
          // here, instead of it; it stores this edit in its place (Postbox's record of recent edits,
 diff --git a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Threads.swift b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Threads.swift
-index 42540b971e9fb934c48a3286e46dd75e7cd561db..30901eda4286bfc34f2e945c769fa7028d18fa6a 100644
+index 42540b971e9fb934c48a3286e46dd75e7cd561db..0808fddf99dc86648041bcc9bd45f8a92ae3fb65 100644
 --- a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Threads.swift
 +++ b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Threads.swift
 @@ -18,7 +18,14 @@ extension ReplayContext {
@@ -376,36 +385,46 @@ index 42540b971e9fb934c48a3286e46dd75e7cd561db..30901eda4286bfc34f2e945c769fa702
                  let threadId = peerAndThreadId.threadId
                  if var data = transaction.getMessageHistoryThreadInfo(peerId: peerAndThreadId.peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
                      if readMaxId > data.maxIncomingReadId {
-@@ -44,6 +51,10 @@ extension ReplayContext {
-                         if let entry = StoredMessageHistoryThreadInfo(data) {
-                             transaction.setMessageHistoryThreadInfo(peerId: peerAndThreadId.peerId, threadId: peerAndThreadId.threadId, info: entry)
-                         }
-+
-+                        if data.incomingUnreadCount == 0 { // Taugram
-+                            applyReadThreadToChatIfAllTopicsAreRead(peerId: peerAndThreadId.peerId, readMaxId: readMaxId)
-+                        }
+@@ -47,6 +54,9 @@ extension ReplayContext {
                      }
                  }
              }
-@@ -94,6 +105,23 @@ extension ReplayContext {
++            if let peer { // Taugram
++                synchronizeChatReadStateAfterRemoteTopicRead(peer: peer)
++            }
+             if let mainChannelMessage = mainChannelMessage {
+                 transaction.updateMessage(mainChannelMessage, update: { currentMessage in
+                     var attributes = currentMessage.attributes
+@@ -94,6 +104,34 @@ extension ReplayContext {
          }
      }
      
-+    /// A topic read on another device leaves the chat's own read state as it was: when that read brings every stored
-+    /// topic to zero, the chat is read as far as its topics are, as a local topic read does (`ReplyThreadHistory`,
-+    /// `_internal_installInteractiveReadMessagesAction`), without pushing it back to the server.
-+    private func applyReadThreadToChatIfAllTopicsAreRead(peerId: PeerId, readMaxId: Int32) { // Taugram
-+        var maxReadId = readMaxId
-+        for threadId in transaction.setMessageHistoryThreads(peerId: peerId) {
-+            guard let data = transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) else {
-+                continue
-+            }
-+            if data.incomingUnreadCount != 0 {
-+                return
-+            }
-+            maxReadId = max(maxReadId, data.maxIncomingReadId)
++    /// A topic read on another device does not move the chat's own read state. Where the chat list counts the chat by
++    /// that read state rather than by its topics (a forum shown as tabs or viewed as messages, a monoforum the account
++    /// does not manage), the state is asked from the server again unless an operation is already queued for it (a push
++    /// for a local read is never replaced or repeated): nothing is pushed for this read, and the chat's read mark is not
++    /// moved to this topic's, since other topics may still have older unread messages.
++    private func synchronizeChatReadStateAfterRemoteTopicRead(peer: Peer) { // Taugram
++        guard let channel = peer as? TelegramChannel else {
++            return
 +        }
-+        transaction.applyIncomingReadMaxId(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: maxReadId))
++        var countedByReadState = false
++        if channel.flags.contains(.isForum) {
++            if channel.flags.contains(.displayForumAsTabs) {
++                countedByReadState = true
++            } else if let cachedData = transaction.getPeerCachedData(peerId: channel.id) as? CachedChannelData, case .known(true) = cachedData.viewForumAsMessages {
++                countedByReadState = true
++            }
++        } else if channel.flags.contains(.isMonoforum) {
++            if let associatedPeerId = channel.associatedPeerId, let mainChannel = transaction.getPeer(associatedPeerId) as? TelegramChannel, mainChannel.hasPermission(.manageDirect) {
++                countedByReadState = false
++            } else {
++                countedByReadState = true
++            }
++        }
++        if countedByReadState, transaction.getIncomingReadStateSynchronizationOperation(channel.id) == nil {
++            transaction.setNeedsIncomingReadStateSynchronization(channel.id)
++        }
 +    }
 +    
      func applyUpdatePinnedTopic(_ peerId: PeerId, _ threadId: Int64, _ isPinned: Bool) {
@@ -877,17 +896,20 @@ index 0000000000000000000000000000000000000000..2864b8b23e7bdb65db51a8c04b173f92
 +    return false
 +}
 diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/InstallInteractiveReadMessagesAction.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/InstallInteractiveReadMessagesAction.swift
-index 949bad168bd5890c21deea9c4ce37c73a2875965..56b0eac3798d528289d3429f8d9cfd64e27d81a8 100644
+index 949bad168bd5890c21deea9c4ce37c73a2875965..905c22383f06f9a67797d51ab1ae39ec7686bb7f 100644
 --- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/InstallInteractiveReadMessagesAction.swift
 +++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/InstallInteractiveReadMessagesAction.swift
-@@ -107,7 +107,6 @@ func _internal_installInteractiveReadMessagesAction(postbox: Postbox, stateManag
+@@ -106,9 +106,8 @@ func _internal_installInteractiveReadMessagesAction(postbox: Postbox, stateManag
+                     if index.id.id >= data.maxIncomingReadId {
                          if let count = transaction.getThreadMessageCount(peerId: peerId, threadId: threadId, namespace: Namespaces.Message.Cloud, fromIdExclusive: data.maxIncomingReadId, toIndex: index) {
                              data.incomingUnreadCount = max(0, data.incomingUnreadCount - Int32(count))
-                             data.maxIncomingReadId = index.id.id
+-                            data.maxIncomingReadId = index.id.id
 -                            newCountIsZero = data.incomingUnreadCount == 0
                          }
++                        data.maxIncomingReadId = index.id.id // Taugram
                          
                          if let topMessageIndex = transaction.getMessageHistoryThreadTopMessage(peerId: peerId, threadId: threadId, namespaces: Set([Namespaces.Message.Cloud])) {
+                             if index.id.id >= topMessageIndex.id.id {
 @@ -119,6 +118,7 @@ func _internal_installInteractiveReadMessagesAction(postbox: Postbox, stateManag
                                  }
                              }
@@ -943,6 +965,31 @@ index 5180a009d786fe348801e2bb39852b0fc9b79b7c..a3da5f5b9a3065e3c9fc946cad443982
              var updateMessage = false
              var updatedAttributes = message.attributes
              
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/ReplyThreadHistory.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/ReplyThreadHistory.swift
+index c4251b94faf872d37f111c0c0e12d908a55dbd6b..10ed06189a642bfa4c9c9040e58585fd6d1e7bd2 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/ReplyThreadHistory.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/ReplyThreadHistory.swift
+@@ -209,8 +209,8 @@ private class ReplyThreadHistoryContextImpl {
+                 if messageIndex.id.id >= data.maxIncomingReadId {
+                     if let count = transaction.getThreadMessageCount(peerId: peerId, threadId: threadId, namespace: Namespaces.Message.Cloud, fromIdExclusive: data.maxIncomingReadId, toIndex: messageIndex) {
+                         data.incomingUnreadCount = max(0, data.incomingUnreadCount - Int32(count))
+-                        data.maxIncomingReadId = messageIndex.id.id
+                     }
++                    data.maxIncomingReadId = messageIndex.id.id // Taugram
+                     
+                     var newCountIsZero = false
+                     if let topMessageIndex = transaction.getMessageHistoryThreadTopMessage(peerId: peerId, threadId: threadId, namespaces: Set([Namespaces.Message.Cloud])) {
+@@ -226,8 +226,8 @@ private class ReplyThreadHistoryContextImpl {
+                     
+                     if newCountIsZero, let peer = transaction.getPeer(peerId), peer.isForumOrMonoForum {
+                         var allTopicsAreRead = true
+-                        for item in transaction.getMessageHistoryThreadIndex(peerId: peer.id, limit: 100) {
+-                            guard let data = transaction.getMessageHistoryThreadInfo(peerId: messageIndex.id.peerId, threadId: item.threadId)?.data.get(MessageHistoryThreadData.self) else {
++                        for storedThreadId in transaction.setMessageHistoryThreads(peerId: peer.id) { // Taugram
++                            guard let data = transaction.getMessageHistoryThreadInfo(peerId: messageIndex.id.peerId, threadId: storedThreadId)?.data.get(MessageHistoryThreadData.self) else {
+                                 continue
+                             }
+                             if data.incomingUnreadCount != 0 {
 diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/Stories.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/Stories.swift
 index 1974dcae7435c84b4b46af140be9bcb3b8c56cb6..dd233c034d1f9500302fb243618ea457d016cea8 100644
 --- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/Stories.swift
