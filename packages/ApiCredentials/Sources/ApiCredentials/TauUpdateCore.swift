@@ -546,6 +546,41 @@ public struct TauExtractedTree: Equatable {
     }
 }
 
+public enum TauQuarantine {
+    public static let attribute = "com.apple.quarantine"
+
+    public static func strip(_ root: URL) -> Bool {
+        guard clear(root.path) else {
+            return false
+        }
+        var failed = false
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isSymbolicLinkKey], options: [], errorHandler: { _, _ in
+            failed = true
+            return false
+        }) else {
+            return false
+        }
+        for case let url as URL in enumerator {
+            if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+                _ = clear(url.path)
+                continue
+            }
+            guard clear(url.path) else {
+                return false
+            }
+        }
+        return !failed
+    }
+
+    public static func isQuarantined(_ path: String) -> Bool {
+        return getxattr(path, attribute, nil, 0, 0, XATTR_NOFOLLOW) >= 0 || errno != ENOATTR
+    }
+
+    private static func clear(_ path: String) -> Bool {
+        return removexattr(path, attribute, XATTR_NOFOLLOW) == 0 || errno == ENOATTR
+    }
+}
+
 public struct TauFileIdentity: Equatable {
     public let device: Int
     public let inode: Int

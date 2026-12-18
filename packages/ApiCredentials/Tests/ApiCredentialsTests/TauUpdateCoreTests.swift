@@ -545,6 +545,35 @@ final class TauUpdateCoreTests: XCTestCase {
         XCTAssertEqual(try runScript(pid: try exitedPid(), app: root.appendingPathComponent("Missing.app").path, open: "/usr/bin/true", wait: 1), 1)
     }
 
+    func testStripsQuarantineFromTheUnpackedBundleOnly() throws {
+        let root = try temporaryDirectory()
+        let app = root.appendingPathComponent("Taugram.app")
+        try makeBundle(app, marker: "new")
+        let macOS = app.appendingPathComponent("Contents/MacOS", isDirectory: true)
+        try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true, attributes: nil)
+        try Data("binary".utf8).write(to: macOS.appendingPathComponent("Taugram"))
+        let outside = root.appendingPathComponent("outside")
+        try Data("outside".utf8).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: app.appendingPathComponent("Contents/Link"), withDestinationURL: outside)
+        let value = "00c1;00000000;Taugram;"
+        var paths = [app.path, outside.path]
+        for case let url as URL in FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil, options: [])! where url.lastPathComponent != "Link" {
+            paths.append(url.path)
+        }
+        XCTAssertEqual(paths.count, 6)
+        for path in paths {
+            XCTAssertEqual(setxattr(path, TauQuarantine.attribute, value, value.utf8.count, 0, XATTR_NOFOLLOW), 0, path)
+            XCTAssertTrue(TauQuarantine.isQuarantined(path), path)
+        }
+
+        XCTAssertTrue(TauQuarantine.strip(app))
+        for path in paths where path != outside.path {
+            XCTAssertFalse(TauQuarantine.isQuarantined(path), path)
+        }
+        XCTAssertTrue(TauQuarantine.isQuarantined(outside.path))
+        XCTAssertTrue(TauQuarantine.strip(app))
+    }
+
     func testHandoffScriptGivesUpWhileTheAppIsStillRunning() throws {
         let root = try temporaryDirectory()
         let app = root.appendingPathComponent("Taugram.app")
