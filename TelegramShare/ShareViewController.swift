@@ -66,6 +66,7 @@ class ShareViewController: NSViewController {
         
 
         try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .appExtension, keychainScope: ApiEnvironment.keychainScope))
+        configurePasscodeLocalSecrets()
         configureDatabaseDeviceKey()
         initializeAccountManagement()
 

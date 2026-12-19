@@ -1,4 +1,5 @@
 import Foundation
+import ApiCredentials
 import Network
 import Security
 import SwiftSignalKit
@@ -149,7 +150,48 @@ private struct TauMCPKeychain {
     static let service = "com.kidzyaka.taugram.mcp"
     static let account = "token"
 
-    static func read() -> String? {
+    private struct LegacyReadFailure: Error {}
+
+    enum Read {
+        case found(String)
+        case notFound
+        case failed
+    }
+
+    static func read() -> Read {
+        let data: Data?
+        do {
+            if let store = TauLocalSecretStore.shared {
+                data = try store.read(service: service, account: account, legacy: { try readKeychain() })
+            } else {
+                data = try readKeychain()
+            }
+        } catch {
+            return .failed
+        }
+        guard let data else {
+            return .notFound
+        }
+        guard let token = String(data: data, encoding: .utf8), isValidToken(token) else {
+            return .failed
+        }
+        return .found(token)
+    }
+
+    static func isValidToken(_ token: String) -> Bool {
+        return token.utf8.count == 64 && token.utf8.allSatisfy { (UInt8(ascii: "0") ... UInt8(ascii: "9")).contains($0) || (UInt8(ascii: "a") ... UInt8(ascii: "f")).contains($0) }
+    }
+
+    private static func readKeychain() throws -> Data? {
+        var status: OSStatus = errSecSuccess
+        let data = readKeychain(status: &status)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw LegacyReadFailure()
+        }
+        return data
+    }
+
+    private static func readKeychain(status: inout OSStatus) -> Data? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -158,14 +200,18 @@ private struct TauMCPKeychain {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else {
+        status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else {
             return nil
         }
-        return String(data: data, encoding: .utf8)
+        return data
     }
 
     @discardableResult
     static func write(_ token: String) -> Bool {
+        if let store = TauLocalSecretStore.shared {
+            return (try? store.write(Data(token.utf8), service: service, account: account)) != nil
+        }
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -331,9 +377,14 @@ public final class TauMCPServer {
         if let token = self.cachedToken {
             return token
         }
-        if let token = TauMCPKeychain.read() {
+        switch TauMCPKeychain.read() {
+        case let .found(token):
             self.cachedToken = token
             return token
+        case .failed:
+            return tauMCPRandomToken()
+        case .notFound:
+            break
         }
         let token = tauMCPRandomToken()
         if TauMCPKeychain.write(token) {

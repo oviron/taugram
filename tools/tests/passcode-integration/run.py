@@ -50,6 +50,8 @@ let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)],
     end = wallet.index('@available(macOS 10.15, *)\npublic func setWalletBiometricsEnabled', start)
     wallet = wallet[start:end].replace('PasscodeCredentialStore = .shared', 'PasscodeCredentialStore = IntegrationEnvironment.store').replace('public ', '')
     (package / 'Tests/WalletProtection.swift').write_text('import Foundation\n@testable import PasscodeCore\n' + wallet)
+    store = (root / 'packages/ApiCredentials/Sources/ApiCredentials/TauLocalSecretStore.swift').read_text()
+    (package / 'Tests/TauLocalSecretStore.swift').write_text(store + '\nextension TauLocalSecretStore {\n    static let shared: TauLocalSecretStore? = nil\n}\n')
     shutil.copy2(Path(__file__).with_name('IntegrationTests.swift'), package / 'Tests')
     app = (root / 'Telegram-Mac/app/AppDelegate.swift').read_text()
     metadata_start = app.index('            let data = combineLatest(accountManager.transaction {')
