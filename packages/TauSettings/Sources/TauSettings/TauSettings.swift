@@ -27,6 +27,7 @@ public struct TauGhostSettings: Codable, Equatable {
     public var hideStoryViews: Bool = false
     public var hideContentConsumption: Bool = false
     public var hideChannelViews: Bool = false
+    public var markReadAfterSend: Bool = true
 
     public init() {
     }
@@ -39,10 +40,11 @@ public struct TauGhostSettings: Codable, Equatable {
         self.hideStoryViews = try container.decodeIfPresent(Bool.self, forKey: .hideStoryViews) ?? false
         self.hideContentConsumption = try container.decodeIfPresent(Bool.self, forKey: .hideContentConsumption) ?? false
         self.hideChannelViews = try container.decodeIfPresent(Bool.self, forKey: .hideChannelViews) ?? false
+        self.markReadAfterSend = try container.decodeIfPresent(Bool.self, forKey: .markReadAfterSend) ?? true
     }
 
     var coreFlags: TauGhostFlags {
-        return TauGhostFlags(hideReadReceipts: self.hideReadReceipts, hideOnlineStatus: self.hideOnlineStatus, hideTyping: self.hideTyping, hideStoryViews: self.hideStoryViews, hideContentConsumption: self.hideContentConsumption, hideChannelViews: self.hideChannelViews)
+        return TauGhostFlags(hideReadReceipts: self.hideReadReceipts, hideOnlineStatus: self.hideOnlineStatus, hideTyping: self.hideTyping, hideStoryViews: self.hideStoryViews, hideContentConsumption: self.hideContentConsumption, hideChannelViews: self.hideChannelViews, markReadAfterSend: self.markReadAfterSend)
     }
 }
 

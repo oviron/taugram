@@ -123,6 +123,7 @@ func ghostOptionTitle(id) = id == "ghost.read" ? l10n("Tau.Ghost.Read")
     : id == "ghost.typing" ? l10n("Tau.Ghost.Typing")
     : id == "ghost.stories" ? l10n("Tau.Ghost.Stories")
     : id == "ghost.consume" ? l10n("Tau.Ghost.Consume")
+    : id == "ghost.readAfterSend" ? l10n("Tau.Ghost.ReadAfterSend")
     : l10n("Tau.Ghost.Views")
 
 func mcpStatusText() = data.mcpStatusKind == "listening" ? l10n("Tau.MCP.Status.Listening", data.mcpStatusPort)
