@@ -44,6 +44,7 @@ enum L {
         static var ghostMenuTitle: String { Localization.translate(key: "Tau.Ghost.MenuTitle", hash: 0xf18447e6838dede2) }
         static var ghostOnline: String { Localization.translate(key: "Tau.Ghost.Online", hash: 0x9d0f7c9d0b29b35a) }
         static var ghostRead: String { Localization.translate(key: "Tau.Ghost.Read", hash: 0xfe4a2ad245260be3) }
+        static var ghostReadAfterSend: String { Localization.translate(key: "Tau.Ghost.ReadAfterSend", hash: 0x6b4c2ad75163b5ef) }
         static var ghostStories: String { Localization.translate(key: "Tau.Ghost.Stories", hash: 0x9d3ccb431037dca5) }
         static var ghostTyping: String { Localization.translate(key: "Tau.Ghost.Typing", hash: 0xa927387e64865ee5) }
         static var ghostViews: String { Localization.translate(key: "Tau.Ghost.Views", hash: 0xa9362915fd532c7f) }

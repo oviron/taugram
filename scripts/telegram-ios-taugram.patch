@@ -86,6 +86,32 @@ index 22a5128f21667ea9a35c5c69c454bab15b593e41..4aa9706e8c3979a21745e64f11cb62c1
                                      |> map { _ in true }
                                  default:
                                      return .complete()
+diff --git a/submodules/TelegramCore/Sources/State/ApplyUpdateMessage.swift b/submodules/TelegramCore/Sources/State/ApplyUpdateMessage.swift
+index f99d09bd94c777e9f230ff1f3f83a3293cadd9f2..763484321915c6eb15769ea7ea5cba955edd7a64 100644
+--- a/submodules/TelegramCore/Sources/State/ApplyUpdateMessage.swift
++++ b/submodules/TelegramCore/Sources/State/ApplyUpdateMessage.swift
+@@ -497,6 +497,10 @@ func applyUpdateMessage(postbox: Postbox, stateManager: AccountStateManager, mes
+         stateManager.addUpdates(result)
+         stateManager.addUpdateGroups([.ensurePeerHasLocalState(id: message.id.peerId)])
+         
++        if let updatedMessage, let sentId = tauSentCloudMessageId(updatedMessage) { // Taugram
++            tauMarkReadAfterInteraction(transaction: transaction, stateManager: stateManager, messageId: sentId, timestamp: updatedMessage.timestamp, threadId: updatedMessage.threadId)
++        }
++        
+         if let updatedMessage, case let .Id(id) = updatedMessage.id {
+             pendingMessageEvent(PeerPendingMessageDelivered(
+                 id: id,
+@@ -714,6 +718,10 @@ func applyUpdateGroupMessages(postbox: Postbox, stateManager: AccountStateManage
+         stateManager.addUpdates(result)
+         stateManager.addUpdateGroups([.ensurePeerHasLocalState(id: messages[0].id.peerId)])
+         
++        if let tauLastSent = mapping.compactMap({ message, _, updatedMessage -> (threadId: Int64?, timestamp: Int32, id: MessageId)? in tauSentCloudMessageId(updatedMessage).map { (threadId: message.threadId, timestamp: updatedMessage.timestamp, id: $0) } }).max(by: { $0.id < $1.id }) { // Taugram
++            tauMarkReadAfterInteraction(transaction: transaction, stateManager: stateManager, messageId: tauLastSent.id, timestamp: tauLastSent.timestamp, threadId: tauLastSent.threadId)
++        }
++        
+         pendingMessageEvents(mapping.compactMap { message, _, updatedMessage -> PeerPendingMessageDelivered? in
+             guard case let .Id(id) = updatedMessage.id else {
+                 return nil
 diff --git a/submodules/TelegramCore/Sources/State/Core/SyncCoreReadStateExecutors.swift b/submodules/TelegramCore/Sources/State/Core/SyncCoreReadStateExecutors.swift
 index 66539c652a592438ed2c9f30c9637fbdc7711f2a..f1b8b645a8a18c7d0cf3ea61444a502d82ddb5b0 100644
 --- a/submodules/TelegramCore/Sources/State/Core/SyncCoreReadStateExecutors.swift
@@ -248,6 +274,43 @@ index 342fef3208e36bd313a5abe59d7d1bc86a912ed0..6f5e40865ccf5a3092d9736d78335dc4
      |> `catch` { _ -> Signal<[Int32], NoError> in
          return .single([])
      }
+diff --git a/submodules/TelegramCore/Sources/State/MessageReactions.swift b/submodules/TelegramCore/Sources/State/MessageReactions.swift
+index b1a5ae4e3353459d62a09f78ee54b4d8bbe00220..f989759778a05c1613c6e15baad9494dc20d83b3 100644
+--- a/submodules/TelegramCore/Sources/State/MessageReactions.swift
++++ b/submodules/TelegramCore/Sources/State/MessageReactions.swift
+@@ -325,7 +325,7 @@ private enum RequestUpdateMessageReactionError {
+ }
+ 
+ private func requestUpdateMessageReaction(postbox: Postbox, network: Network, stateManager: AccountStateManager, messageId: MessageId) -> Signal<Never, RequestUpdateMessageReactionError> {
+-    return postbox.transaction { transaction -> (Peer, [MessageReaction.Reaction]?, Bool, Bool)? in
++    return postbox.transaction { transaction -> (Peer, [MessageReaction.Reaction]?, Bool, Bool, Bool)? in // Taugram
+         guard let peer = transaction.getPeer(messageId.peerId) else {
+             return nil
+         }
+@@ -345,11 +345,11 @@ private func requestUpdateMessageReaction(postbox: Postbox, network: Network, st
+                 break
+             }
+         }
+-        return (peer, reactions, isLarge, storeAsRecentlyUsed)
++        return (peer, reactions, isLarge, storeAsRecentlyUsed, tauInteractionAddsReaction(message: message, sent: reactions)) // Taugram
+     }
+     |> castError(RequestUpdateMessageReactionError.self)
+     |> mapToSignal { peerAndValue in
+-        guard let (peer, reactions, isLarge, storeAsRecentlyUsed) = peerAndValue else {
++        guard let (peer, reactions, isLarge, storeAsRecentlyUsed, tauAddsReaction) = peerAndValue else { // Taugram
+             return .fail(.generic)
+         }
+         guard let inputPeer = apiInputPeer(peer) else {
+@@ -395,6 +395,9 @@ private func requestUpdateMessageReaction(postbox: Postbox, network: Network, st
+                     return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
+                 })
+                 stateManager.addUpdates(result)
++                if tauAddsReaction, let message = transaction.getMessage(messageId) { // Taugram
++                    tauMarkReadAfterInteraction(transaction: transaction, stateManager: stateManager, messageId: messageId, timestamp: message.timestamp, threadId: message.threadId)
++                }
+             }
+             |> castError(RequestUpdateMessageReactionError.self)
+             |> ignoreValues
 diff --git a/submodules/TelegramCore/Sources/State/PendingThreadReads.swift b/submodules/TelegramCore/Sources/State/PendingThreadReads.swift
 index 645c51d3f5e5c577884bd3a32d8c19fc87c98253..0b669968b668a9718a4421fe681f2216d219e062 100644
 --- a/submodules/TelegramCore/Sources/State/PendingThreadReads.swift
@@ -473,10 +536,10 @@ index 9fc2a6caa45e564b2fb767e69d04726c00f6be96..2c18b21b02e93b316e3beec006117192
                  if let attribute = attribute as? AudioTranscriptionMessageAttribute {
 diff --git a/submodules/TelegramCore/Sources/Tau/TauCoreSettings.swift b/submodules/TelegramCore/Sources/Tau/TauCoreSettings.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..18f71050d9378fb47fc829206c1cb1b83622cdcf
+index 0000000000000000000000000000000000000000..fdf699dffdc8fa4e8a913ad76908399dfc5ef099
 --- /dev/null
 +++ b/submodules/TelegramCore/Sources/Tau/TauCoreSettings.swift
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,131 @@
 +import Foundation
 +import Postbox
 +
@@ -487,20 +550,22 @@ index 0000000000000000000000000000000000000000..18f71050d9378fb47fc829206c1cb1b8
 +    public var hideStoryViews: Bool
 +    public var hideContentConsumption: Bool
 +    public var hideChannelViews: Bool
++    public var markReadAfterSend: Bool
 +
-+    public init(hideReadReceipts: Bool = false, hideOnlineStatus: Bool = false, hideTyping: Bool = false, hideStoryViews: Bool = false, hideContentConsumption: Bool = false, hideChannelViews: Bool = false) {
++    public init(hideReadReceipts: Bool = false, hideOnlineStatus: Bool = false, hideTyping: Bool = false, hideStoryViews: Bool = false, hideContentConsumption: Bool = false, hideChannelViews: Bool = false, markReadAfterSend: Bool = true) {
 +        self.hideReadReceipts = hideReadReceipts
 +        self.hideOnlineStatus = hideOnlineStatus
 +        self.hideTyping = hideTyping
 +        self.hideStoryViews = hideStoryViews
 +        self.hideContentConsumption = hideContentConsumption
 +        self.hideChannelViews = hideChannelViews
++        self.markReadAfterSend = markReadAfterSend
 +    }
 +
 +    public static let off = TauGhostFlags()
 +
 +    public var isActive: Bool {
-+        return self != .off
++        return self.hideReadReceipts || self.hideOnlineStatus || self.hideTyping || self.hideStoryViews || self.hideContentConsumption || self.hideChannelViews
 +    }
 +}
 +
@@ -633,6 +698,140 @@ index 0000000000000000000000000000000000000000..a4186c9cc06cc05b88903f555b28530a
 +extension Network {
 +    func tauGhost(_ keyPath: KeyPath<TauGhostFlags, Bool>) -> TauGhostNetwork {
 +        return TauGhostNetwork(network: self, blocked: TauCoreSettings.shared.ghost[keyPath: keyPath])
++    }
++}
+diff --git a/submodules/TelegramCore/Sources/Tau/TauGhostReadAfterSend.swift b/submodules/TelegramCore/Sources/Tau/TauGhostReadAfterSend.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..689cfe0bf34f0bb3a9656deca9f884a2a2e3800f
+--- /dev/null
++++ b/submodules/TelegramCore/Sources/Tau/TauGhostReadAfterSend.swift
+@@ -0,0 +1,128 @@
++import Foundation
++import Postbox
++internal import TelegramApi
++import SwiftSignalKit
++
++private enum TauReadAfterSendRequest {
++    case history(Api.InputPeer)
++    case channelHistory(Api.InputChannel)
++    case discussion(Api.InputPeer, threadId: Int64)
++    case savedHistory(Api.InputPeer, subPeer: Api.InputPeer)
++}
++
++func tauSentCloudMessageId(_ message: StoreMessage) -> MessageId? {
++    guard case let .Id(id) = message.id else {
++        return nil
++    }
++    if message.attributes.contains(where: { $0 is PendingProcessingMessageAttribute }) {
++        return nil
++    }
++    if id.namespace == Namespaces.Message.Cloud {
++        return id
++    }
++    if id.namespace == Namespaces.Message.Local, let deferred = message.attributes.first(where: { $0 is DeferredCloudIdMessageAttribute }) as? DeferredCloudIdMessageAttribute {
++        return MessageId(peerId: id.peerId, namespace: Namespaces.Message.Cloud, id: deferred.id)
++    }
++    return nil
++}
++
++func tauMarkReadAfterInteraction(transaction: Transaction, stateManager: AccountStateManager, messageId: MessageId, timestamp: Int32, threadId: Int64?) {
++    let ghost = TauCoreSettings.shared.ghost
++    guard ghost.hideReadReceipts, ghost.markReadAfterSend else {
++        return
++    }
++    guard messageId.namespace == Namespaces.Message.Cloud, messageId.peerId.namespace != Namespaces.Peer.SecretChat else {
++        return
++    }
++    guard let peer = transaction.getPeer(messageId.peerId), peerKeepsReadState(peer), let inputPeer = apiInputPeer(peer) else {
++        return
++    }
++    let index = MessageIndex(id: messageId, timestamp: timestamp)
++    let request: TauReadAfterSendRequest
++    if let threadId, peer.isForumOrMonoForum {
++        if peer.isMonoForum {
++            guard let subPeer = transaction.getPeer(PeerId(threadId)).flatMap(apiInputPeer) else {
++                return
++            }
++            request = .savedHistory(inputPeer, subPeer: subPeer)
++        } else {
++            request = .discussion(inputPeer, threadId: threadId)
++        }
++        guard tauApplyThreadReadLocally(transaction: transaction, peer: peer, threadId: threadId, index: index) else {
++            return
++        }
++    } else {
++        if peer.isForumOrMonoForum {
++            return
++        }
++        if messageId.peerId.namespace == Namespaces.Peer.CloudChannel {
++            guard let inputChannel = apiInputChannel(peer) else {
++                return
++            }
++            request = .channelHistory(inputChannel)
++        } else {
++            request = .history(inputPeer)
++        }
++        _internal_applyMaxReadIndexInteractively(transaction: transaction, stateManager: stateManager, index: index)
++    }
++    let _ = tauSendReadAfterInteraction(stateManager: stateManager, peerId: messageId.peerId, request: request, maxId: messageId.id).start()
++}
++
++private func tauApplyThreadReadLocally(transaction: Transaction, peer: Peer, threadId: Int64, index: MessageIndex) -> Bool {
++    guard var data = transaction.getMessageHistoryThreadInfo(peerId: peer.id, threadId: threadId)?.data.get(MessageHistoryThreadData.self) else {
++        return false
++    }
++    guard index.id.id > data.maxIncomingReadId, index.id.id >= data.maxKnownMessageId else {
++        return true
++    }
++    guard let topMessageIndex = transaction.getMessageHistoryThreadTopMessage(peerId: peer.id, threadId: threadId, namespaces: Set([Namespaces.Message.Cloud])), index.id.id >= topMessageIndex.id.id else {
++        return true
++    }
++    let containingHole = transaction.getThreadIndexHole(peerId: peer.id, threadId: threadId, namespace: topMessageIndex.id.namespace, containing: topMessageIndex.id.id)
++    guard containingHole[.everywhere] == nil else {
++        return true
++    }
++    data.maxIncomingReadId = index.id.id
++    data.maxKnownMessageId = index.id.id
++    data.incomingUnreadCount = 0
++    data.isMarkedUnread = false
++    if let entry = StoredMessageHistoryThreadInfo(data) {
++        transaction.setMessageHistoryThreadInfo(peerId: peer.id, threadId: threadId, info: entry)
++    }
++    return true
++}
++
++func tauInteractionAddsReaction(message: Message?, sent: [MessageReaction.Reaction]?) -> Bool {
++    guard let message, let sent, message.flags.contains(.Incoming) else {
++        return false
++    }
++    let reactionsAttribute = message.attributes.first(where: { $0 is ReactionsMessageAttribute }) as? ReactionsMessageAttribute
++    let previous = reactionsAttribute?.reactions.filter(\.isSelected).map(\.value) ?? []
++    return sent.contains(where: { !previous.contains($0) })
++}
++
++private func tauSendReadAfterInteraction(stateManager: AccountStateManager, peerId: PeerId, request: TauReadAfterSendRequest, maxId: Int32) -> Signal<Never, NoError> {
++    let network = stateManager.network
++    switch request {
++    case let .history(inputPeer):
++        return readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.readHistory(peer: inputPeer, maxId: maxId)), describe: { "\(peerId): Taugram read after send, messages.readHistory(\(maxId))" })
++        |> mapToSignal { result -> Signal<Never, NoError> in
++            if let result {
++                switch result {
++                case let .affectedMessages(affectedMessagesData):
++                    stateManager.addUpdateGroups([.updatePts(pts: affectedMessagesData.pts, ptsCount: affectedMessagesData.ptsCount)])
++                }
++            }
++            return .complete()
++        }
++    case let .channelHistory(inputChannel):
++        return readStateRequestRetryingTransientErrors(network.request(Api.functions.channels.readHistory(channel: inputChannel, maxId: maxId)), describe: { "\(peerId): Taugram read after send, channels.readHistory(\(maxId))" })
++        |> ignoreValues
++    case let .discussion(inputPeer, threadId):
++        return readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: threadId), readMaxId: maxId)), describe: { "\(peerId) thread \(threadId): Taugram read after send, messages.readDiscussion(\(maxId))" })
++        |> ignoreValues
++    case let .savedHistory(inputPeer, subPeer):
++        return readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.readSavedHistory(parentPeer: inputPeer, peer: subPeer, maxId: maxId)), describe: { "\(peerId): Taugram read after send, messages.readSavedHistory(\(maxId))" })
++        |> ignoreValues
 +    }
 +}
 diff --git a/submodules/TelegramCore/Sources/Tau/TauLastSeen.swift b/submodules/TelegramCore/Sources/Tau/TauLastSeen.swift

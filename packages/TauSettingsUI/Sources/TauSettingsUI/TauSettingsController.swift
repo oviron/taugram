@@ -21,6 +21,7 @@ private let ghostOptions: [(id: String, keyPath: WritableKeyPath<TauGhostSetting
     ("ghost.stories", \.hideStoryViews),
     ("ghost.consume", \.hideContentConsumption),
     ("ghost.views", \.hideChannelViews),
+    ("ghost.readAfterSend", \.markReadAfterSend),
 ]
 
 func tauGhostModeIsOn(_ ghost: TauGhostSettings) -> Bool {
