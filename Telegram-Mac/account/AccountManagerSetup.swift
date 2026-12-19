@@ -4,6 +4,7 @@ import TelegramCore
 import Postbox
 import PasscodeCore
 import BuildConfig
+import ApiCredentials
 #if !SHARE
 import WalletContext
 #endif
@@ -119,6 +120,7 @@ struct DatabaseDeviceKeychain {
     var access: () -> AnyObject?
     var dataProtectionEntitled: (String) throws -> Bool = { _ in true }
     var useProcessCache: Bool = false
+    var localSecrets: TauLocalSecretStore? = nil
 
     fileprivate final class KeyCache {
         private struct EntryKey: Hashable {
@@ -217,7 +219,7 @@ struct DatabaseDeviceKeychain {
             return databaseDeviceKeyAccess(bundleURL: bundleURL)
         }, dataProtectionEntitled: { accessGroup in
             return try entitlements.entitled(accessGroup)
-        }, useProcessCache: true)
+        }, useProcessCache: true, localSecrets: TauLocalSecretStore.shared)
     }
 }
 
@@ -263,10 +265,68 @@ private func lookupDatabaseDeviceKey(_ query: [String: Any], keychain: DatabaseD
     }
 }
 
+private struct DatabaseDeviceKeyLegacyFailure: Error {
+    let key: DatabaseDeviceKey
+}
+
+@available(macOS 10.15, *)
+private func readLocalDatabaseDeviceKey(service: String, account: String, accessGroup: String, create: Bool, local: TauLocalSecretStore, keychain: DatabaseDeviceKeychain) -> DatabaseDeviceKey {
+    var legacyKeychain = keychain
+    legacyKeychain.localSecrets = nil
+    legacyKeychain.useProcessCache = false
+    let stored: Data?
+    do {
+        stored = try local.read(service: service, account: account, legacy: {
+            let legacy = readDatabaseDeviceKey(service: service, account: account, accessGroup: accessGroup, create: false, keychain: legacyKeychain)
+            switch legacy.status {
+            case .available:
+                return legacy.key
+            case .missing:
+                return nil
+            default:
+                throw DatabaseDeviceKeyLegacyFailure(key: legacy)
+            }
+        })
+    } catch let failure as DatabaseDeviceKeyLegacyFailure {
+        if keychain.useProcessCache, failure.key.status == .unavailable {
+            DatabaseDeviceKeychain.cache.storeDenied(service: service, account: account)
+        }
+        return failure.key
+    } catch {
+        Logger.shared.log("DatabaseKey", "local secret read failed: \(error)")
+        return DatabaseDeviceKey.unavailable()
+    }
+    if let stored {
+        guard stored.count == 32 else {
+            return DatabaseDeviceKey.damaged()
+        }
+        if keychain.useProcessCache {
+            DatabaseDeviceKeychain.cache.storeAvailable(stored, service: service, account: account)
+        }
+        return DatabaseDeviceKey.available(stored)
+    }
+    guard create else {
+        return DatabaseDeviceKey.missing()
+    }
+    guard let key = keychain.random() else {
+        return DatabaseDeviceKey.unavailable()
+    }
+    do {
+        _ = try local.add(key, service: service, account: account)
+    } catch {
+        Logger.shared.log("DatabaseKey", "local secret add failed: \(error)")
+        return DatabaseDeviceKey.unavailable()
+    }
+    return readLocalDatabaseDeviceKey(service: service, account: account, accessGroup: accessGroup, create: false, local: local, keychain: keychain)
+}
+
 @available(macOS 10.15, *)
 func readDatabaseDeviceKey(service: String, account: String, accessGroup: String, create: Bool, keychain: DatabaseDeviceKeychain) -> DatabaseDeviceKey {
     if keychain.useProcessCache, let cached = DatabaseDeviceKeychain.cache.lookup(service: service, account: account) {
         return cached
+    }
+    if let local = keychain.localSecrets {
+        return readLocalDatabaseDeviceKey(service: service, account: account, accessGroup: accessGroup, create: create, local: local, keychain: keychain)
     }
     let base: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
@@ -364,6 +424,15 @@ func deleteDatabaseDeviceKey(service: String, account: String, accessGroup: Stri
     if keychain.useProcessCache {
         DatabaseDeviceKeychain.cache.invalidate(service: service, account: account)
     }
+    if let local = keychain.localSecrets {
+        do {
+            try local.remove(service: service, account: account)
+            return true
+        } catch {
+            Logger.shared.log("DatabaseKey", "local secret remove failed: \(error)")
+            return false
+        }
+    }
     let base: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: service,
@@ -402,6 +471,20 @@ func deleteDatabaseDeviceKey(rootPath: String, environment: PasscodeEnvironment 
     return deleteDatabaseDeviceKey(service: PasscodeKeychainScope.service(databaseDeviceKeyService, environment: environment), account: databaseDeviceKeyAccount(rootPath: rootPath), accessGroup: group, keychain: keychain, delete: delete)
 }
 #endif
+
+func configurePasscodeLocalSecrets(store: TauLocalSecretStore? = TauLocalSecretStore.shared) {
+    guard let store else {
+        PasscodeLocalSecrets.configure(nil)
+        return
+    }
+    PasscodeLocalSecrets.configure(PasscodeLocalSecretStorage(read: { service, account, legacy in
+        return try store.read(service: service, account: account, legacy: legacy)
+    }, write: { data, service, account in
+        try store.write(data, service: service, account: account)
+    }, remove: { service, account in
+        try store.remove(service: service, account: account)
+    }))
+}
 
 func configureDatabaseDeviceKey() {
     guard #available(macOS 10.15, *) else { return }

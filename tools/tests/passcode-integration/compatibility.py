@@ -24,7 +24,7 @@ def check(root, package, environment):
     prelude = prelude.replace('static var containerURL: URL?', 'static var containerURL: URL?; static let group = "synthetic"; static let keychainScope: String? = nil; static let version = "1"')
     prelude = prelude.replace('    static let shared = Logger()', '    static let shared = Logger()\n    init() {}\n    init(rootPath: String, basePath: String) {}\n    var logToConsole = false\n    var logToFile = true\n    static func setSharedLogger(_ logger: Logger) {}')
     (output / 'Prelude.swift').write_text(prelude)
-    for name in ['AccountManagerSetup.swift', 'PasscodeUIHooksInstall.swift', 'PasscodeCredentialHooks.swift', 'LegacyPasscodeUnlock.swift', 'WalletProtection.swift']:
+    for name in ['AccountManagerSetup.swift', 'TauLocalSecretStore.swift', 'PasscodeUIHooksInstall.swift', 'PasscodeCredentialHooks.swift', 'LegacyPasscodeUnlock.swift', 'WalletProtection.swift']:
         source = (package / 'Tests' / name).read_text()
         source = source.replace('IntegrationEntitlements.create(', 'SecTaskCreateFromSelf(').replace('IntegrationEntitlements.copy(', 'SecTaskCopyValueForEntitlement(')
         (output / name).write_text(source)

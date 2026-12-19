@@ -3,6 +3,7 @@ import Security
 import CommonCrypto
 import SwiftSignalKit
 import Postbox
+import ApiCredentials
 
 public enum TauChatLockVerifyResult: Equatable {
     case success
@@ -26,7 +27,33 @@ private struct TauChatLockKeychain {
     static let service = "com.kidzyaka.taugram.chatlock"
     static let account = "passcode"
 
+    private struct LegacyReadFailure: Error {}
+
     static func read() -> TauChatLockKeychainRead {
+        guard let store = TauLocalSecretStore.shared else {
+            return readKeychain()
+        }
+        do {
+            let data = try store.read(service: service, account: account, legacy: {
+                switch readKeychain() {
+                case let .found(data):
+                    return data
+                case .notFound:
+                    return nil
+                case .error:
+                    throw LegacyReadFailure()
+                }
+            })
+            guard let data else {
+                return .notFound
+            }
+            return .found(data)
+        } catch {
+            return .error
+        }
+    }
+
+    private static func readKeychain() -> TauChatLockKeychainRead {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -46,6 +73,9 @@ private struct TauChatLockKeychain {
     }
 
     static func write(_ data: Data) -> Bool {
+        if let store = TauLocalSecretStore.shared {
+            return (try? store.write(data, service: service, account: account)) != nil
+        }
         let matchQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -72,13 +102,17 @@ private struct TauChatLockKeychain {
         return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
     }
 
-    static func delete() {
+    static func delete() -> Bool {
+        if let store = TauLocalSecretStore.shared {
+            return (try? store.remove(service: service, account: account)) != nil
+        }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
-        SecItemDelete(query as CFDictionary)
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }
 
@@ -168,6 +202,7 @@ public final class TauChatLock {
     }
 
     public var hasPasscode: Bool {
+        let hasLockedChats = !TauSettings.shared.current.lockedChats.isEmpty
         self.lock.lock()
         defer { self.lock.unlock() }
         if self.record != nil {
@@ -176,7 +211,7 @@ public final class TauChatLock {
         if self.keychainBlocked {
             self.loadRecordFromKeychainLocked()
         }
-        return self.record != nil || self.keychainBlocked
+        return self.record != nil || self.keychainBlocked || hasLockedChats
     }
 
     public func usesTouchId(_ peerId: PeerId) -> Bool {
@@ -213,8 +248,11 @@ public final class TauChatLock {
         return true
     }
 
-    public func removePasscode() {
-        TauChatLockKeychain.delete()
+    @discardableResult
+    public func removePasscode() -> Bool {
+        guard TauChatLockKeychain.delete() else {
+            return false
+        }
         self.lock.lock()
         self.record = nil
         self.keychainBlocked = false
@@ -228,6 +266,7 @@ public final class TauChatLock {
             return current
         }
         self.changesPipe.putNext(Void())
+        return true
     }
 
     public var cooldownRemaining: Int {

@@ -1,3 +1,103 @@
+diff --git a/submodules/PasscodeCore/Sources/Passcode.swift b/submodules/PasscodeCore/Sources/Passcode.swift
+index 549dd26c85fcc635b69b303fdc2109b3f2f55f03..0c84ded945175e21990205962aa8263ff7bf5767 100644
+--- a/submodules/PasscodeCore/Sources/Passcode.swift
++++ b/submodules/PasscodeCore/Sources/Passcode.swift
+@@ -105,6 +105,47 @@ public final class PasscodeEnvironment: @unchecked Sendable {
+     }
+ }
+ 
++// Taugram
++public struct PasscodeLocalSecretStorage {
++    public let read: (_ service: String, _ account: String, _ legacy: () throws -> Data?) throws -> Data?
++    public let write: (_ data: Data, _ service: String, _ account: String) throws -> Void
++    public let remove: (_ service: String, _ account: String) throws -> Void
++
++    public init(read: @escaping (_ service: String, _ account: String, _ legacy: () throws -> Data?) throws -> Data?, write: @escaping (_ data: Data, _ service: String, _ account: String) throws -> Void, remove: @escaping (_ service: String, _ account: String) throws -> Void) {
++        self.read = read
++        self.write = write
++        self.remove = remove
++    }
++}
++
++// Taugram
++public enum PasscodeLocalSecrets {
++    private static let mutex = NSLock()
++    private static var storage: PasscodeLocalSecretStorage?
++
++    public static func configure(_ storage: PasscodeLocalSecretStorage?) {
++        self.mutex.lock()
++        defer { self.mutex.unlock() }
++        self.storage = storage
++    }
++
++    static var current: PasscodeLocalSecretStorage? {
++        self.mutex.lock()
++        defer { self.mutex.unlock() }
++        return self.storage
++    }
++
++    static func perform<T>(_ body: () throws -> T) throws -> T {
++        do {
++            return try body()
++        } catch let error as PasscodeError {
++            throw error
++        } catch {
++            throw PasscodeError.unavailable
++        }
++    }
++}
++
+ protocol PasscodeStorage {
+     func read(_ account: String, context: LAContext?) throws -> Data?
+     func write(_ data: Data, account: String, biometric: Bool) throws
+@@ -139,6 +180,17 @@ final class PasscodeKeychain: PasscodeStorage {
+     }
+ 
+     func read(_ account: String, context: LAContext? = nil) throws -> Data? {
++        // Taugram
++        if !account.hasPrefix("biometric."), let local = PasscodeLocalSecrets.current {
++            let service = try self.service(account)
++            return try PasscodeLocalSecrets.perform {
++                try local.read(service, account, { try self.keychainRead(account, context: context) })
++            }
++        }
++        return try self.keychainRead(account, context: context)
++    }
++
++    private func keychainRead(_ account: String, context: LAContext?) throws -> Data? {
+         if let value = try self.rawRead(account, context: context) {
+             return value
+         }
+@@ -184,6 +236,14 @@ final class PasscodeKeychain: PasscodeStorage {
+     #endif
+ 
+     func write(_ data: Data, account: String, biometric: Bool = false) throws {
++        // Taugram
++        if !biometric, !account.hasPrefix("biometric."), let local = PasscodeLocalSecrets.current {
++            let service = try self.service(account)
++            try PasscodeLocalSecrets.perform {
++                try local.write(data, service, account)
++            }
++            return
++        }
+         let query = try self.query(account)
+         if !biometric {
+             let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+@@ -210,6 +270,14 @@ final class PasscodeKeychain: PasscodeStorage {
+     }
+ 
+     func remove(_ account: String) throws {
++        // Taugram
++        if !account.hasPrefix("biometric."), let local = PasscodeLocalSecrets.current {
++            let service = try self.service(account)
++            try PasscodeLocalSecrets.perform {
++                try local.remove(service, account)
++            }
++            return
++        }
+         let status = SecItemDelete(try self.query(account) as CFDictionary)
+         guard status == errSecSuccess || status == errSecItemNotFound else { throw PasscodeError.keychain(status) }
+     }
 diff --git a/submodules/TelegramCore/Sources/Account/AccountManager.swift b/submodules/TelegramCore/Sources/Account/AccountManager.swift
 index 6e92795fe54fb12506144f2ecc236d6c32c55c24..9572cf06b4bbb1a8a7c2df8fb302080c75884cab 100644
 --- a/submodules/TelegramCore/Sources/Account/AccountManager.swift

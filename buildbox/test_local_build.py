@@ -304,6 +304,9 @@ class LocalBuildTests(unittest.TestCase):
         delete_items_start = source.index("@available(macOS 10.15, *)\nprivate func deleteDatabaseDeviceKeyItems(", read_root_start)
         delete_root_start = source.index("@available(macOS 10.15, *)\nfunc deleteDatabaseDeviceKey(rootPath:", delete_items_start)
         slice_code = source[start:read_root_start] + "\n" + source[delete_items_start:delete_root_start]
+        store_source = (ROOT / "packages/ApiCredentials/Sources/ApiCredentials/TauLocalSecretStore.swift").read_text()
+        store_code = "\n".join(line for line in store_source.splitlines() if not line.startswith("import "))
+        store_code += "\nextension TauLocalSecretStore {\n    static let shared: TauLocalSecretStore? = nil\n}\n"
 
         harness = """
 import Foundation
@@ -332,7 +335,7 @@ final class DatabaseDeviceKey {
     static func unavailable() -> DatabaseDeviceKey { DatabaseDeviceKey(status: .unavailable, key: nil) }
     static func damaged() -> DatabaseDeviceKey { DatabaseDeviceKey(status: .damaged, key: nil) }
 }
-""" + slice_code + """
+""" + store_code + slice_code + """
 
 func check(_ condition: Bool, _ message: String) {
     if !condition {
@@ -426,6 +429,71 @@ for status in [errSecUserCanceled, errSecAuthFailed, errSecInteractionNotAllowed
     check(d1.status == .unavailable && d2.status == .unavailable, "denied status returns unavailable")
     check(copyCalls == afterDenied, "denied status is negative-cached")
 }
+
+check(systemChain.localSecrets == nil, "system() keeps the keychain when the process has a team identifier")
+
+let localDirectory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("device-key-local-\\(UUID().uuidString)/local-secrets", isDirectory: true)
+defer { try? FileManager.default.removeItem(at: localDirectory.deletingLastPathComponent()) }
+forcedStatus = nil
+storedKeys = ["svc2|acc1": sampleKey]
+func makeLocalKeychain() -> DatabaseDeviceKeychain {
+    var chain = makeKeychain(useCache: false)
+    chain.localSecrets = TauLocalSecretStore(directory: localDirectory)
+    return chain
+}
+copyCalls = 0
+let migrated = readDatabaseDeviceKey(service: "svc2", account: "acc1", accessGroup: "grp", create: false, keychain: makeLocalKeychain())
+check(migrated.status == .available && migrated.key == sampleKey, "legacy keychain key is migrated to the local store")
+let callsAfterMigration = copyCalls
+check(callsAfterMigration > 0, "migration reads the legacy keychain")
+storedKeys.removeAll()
+let afterMigration = readDatabaseDeviceKey(service: "svc2", account: "acc1", accessGroup: "grp", create: false, keychain: makeLocalKeychain())
+check(afterMigration.status == .available && afterMigration.key == sampleKey, "migrated key is read from the local store")
+check(copyCalls == callsAfterMigration, "migrated key does not touch the keychain again")
+
+let fresh = readDatabaseDeviceKey(service: "svc2", account: "acc2", accessGroup: "grp", create: true, keychain: makeLocalKeychain())
+check(fresh.status == .available && fresh.key == sampleKey, "missing key is created in the local store")
+let callsAfterCreate = copyCalls
+let freshAgain = readDatabaseDeviceKey(service: "svc2", account: "acc2", accessGroup: "grp", create: false, keychain: makeLocalKeychain())
+check(freshAgain.status == .available && freshAgain.key == sampleKey, "created key persists")
+check(copyCalls == callsAfterCreate, "created key does not touch the keychain")
+
+forcedStatus = errSecUserCanceled
+let denied = readDatabaseDeviceKey(service: "svc2", account: "acc3", accessGroup: "grp", create: true, keychain: makeLocalKeychain())
+check(denied.status == .unavailable, "denied legacy read does not create a new key")
+forcedStatus = nil
+storedKeys = ["svc2|acc3": altKey]
+let retried = readDatabaseDeviceKey(service: "svc2", account: "acc3", accessGroup: "grp", create: true, keychain: makeLocalKeychain())
+check(retried.status == .available && retried.key == altKey, "denied legacy read is retried later")
+
+check(deleteDatabaseDeviceKey(service: "svc2", account: "acc1", accessGroup: "grp", keychain: makeLocalKeychain(), delete: { _ in errSecUnimplemented }), "local delete succeeds without the keychain")
+storedKeys = ["svc2|acc1": altKey]
+let afterDelete = readDatabaseDeviceKey(service: "svc2", account: "acc1", accessGroup: "grp", create: false, keychain: makeLocalKeychain())
+check(afterDelete.status == .missing, "deleted local key is not migrated again")
+
+DatabaseDeviceKeychain.resetCacheForTesting()
+storedKeys = ["svc3|acc1": sampleKey]
+var cachedLocalChain = makeKeychain(useCache: true)
+cachedLocalChain.localSecrets = TauLocalSecretStore(directory: localDirectory)
+let blockedURL = localDirectory.appendingPathComponent(try! TauLocalSecretStore.fileName(service: "svc3", account: "acc1", suffix: "secret"))
+try! FileManager.default.createDirectory(at: blockedURL.appendingPathComponent("child"), withIntermediateDirectories: true)
+let blocked = readDatabaseDeviceKey(service: "svc3", account: "acc1", accessGroup: "grp", create: false, keychain: cachedLocalChain)
+check(blocked.status == .unavailable, "unreadable local entry fails closed")
+try! FileManager.default.removeItem(at: blockedURL)
+let blockedRetry = readDatabaseDeviceKey(service: "svc3", account: "acc1", accessGroup: "grp", create: false, keychain: cachedLocalChain)
+check(blockedRetry.status == .available && blockedRetry.key == sampleKey, "a fixed local entry is migrated with the cache enabled")
+let callsAfterCachedMigration = copyCalls
+storedKeys.removeAll()
+DatabaseDeviceKeychain.resetCacheForTesting()
+let cachedMigrated = readDatabaseDeviceKey(service: "svc3", account: "acc1", accessGroup: "grp", create: false, keychain: cachedLocalChain)
+check(cachedMigrated.status == .available && cachedMigrated.key == sampleKey, "cached chain persisted the migrated key locally")
+check(copyCalls == callsAfterCachedMigration, "cached chain does not touch the keychain after migration")
+
+let damagedURL = localDirectory.appendingPathComponent(try! TauLocalSecretStore.fileName(service: "svc2", account: "acc2", suffix: "secret"))
+try! Data(repeating: 1, count: 5).write(to: damagedURL)
+check(readDatabaseDeviceKey(service: "svc2", account: "acc2", accessGroup: "grp", create: true, keychain: makeLocalKeychain()).status == .damaged, "short local key is reported as damaged")
+check(chmod(damagedURL.path, 0) == 0, "chmod")
+check(getuid() == 0 || readDatabaseDeviceKey(service: "svc2", account: "acc2", accessGroup: "grp", create: true, keychain: makeLocalKeychain()).status == .unavailable, "unreadable local key fails closed")
 
 print("DEVICE_KEY_CACHE_TESTS_OK")
 """
