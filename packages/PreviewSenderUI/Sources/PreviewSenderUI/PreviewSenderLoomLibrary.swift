@@ -1122,6 +1122,8 @@ private final class PreviewSenderSession: NSObject {
     private var archiveReady: [MediaResourceId: Bool] = [:]
     private var cachedArchiveResources: [LocalFileArchiveMediaResource] = []
     private let unpresentedArchivePaths = Atomic<Set<String>>(value: [])
+    private let createdArchivePaths = Atomic<Set<String>>(value: [])
+    private var sentArchivePaths: Set<String> = []
     private var isRenderingEdit = false
     private var renderCancelAction: (() -> Void)?
     private var pendingRenderSend: (() -> Void)?
@@ -1585,6 +1587,7 @@ private final class PreviewSenderSession: NSObject {
         let isSecretRelated = chatSession.peerId.namespace == Namespaces.Peer.SecretChat
         let previousMedias = Atomic<[PreviewSenderPreparedMedia]>(value: [])
         let unpresentedArchivePaths = self.unpresentedArchivePaths
+        let createdArchivePaths = self.createdArchivePaths
         actionsDisposable.add(ActionDisposable {
             prepareQueue.async {
                 for path in unpresentedArchivePaths.swap([]) {
@@ -1673,6 +1676,7 @@ private final class PreviewSenderSession: NSObject {
                     let archive = try preparePreviewArchive(files: urls, previous: previous)
                     if archive !== previous {
                         _ = unpresentedArchivePaths.modify { $0.union([archive.path]) }
+                        _ = createdArchivePaths.modify { $0.union([archive.path]) }
                     }
                     containers.append(archive)
                 } catch {
@@ -1757,7 +1761,7 @@ private final class PreviewSenderSession: NSObject {
             }
             return resource
         }
-        guard mediaState.matchesArchiveSelection(_urls, mode: sendingState.mode) else { return }
+        guard !cleanedUp, mediaState.matchesArchiveSelection(_urls, mode: sendingState.mode) else { return }
         for resource in archiveResources where !cachedArchiveResources.contains(where: { $0.id == resource.id }) {
             _ = unpresentedArchivePaths.modify { $0.subtracting([resource.path]) }
             cachedArchiveResources.append(resource)
@@ -2950,6 +2954,7 @@ private final class PreviewSenderSession: NSObject {
                         return
                     }
                     let caption = index == captionCollage || state.payAmount != nil ? input : ChatTextInputState()
+                    self.markArchivesSent(collage)
                     self.chatSession.sendMediasObserved(makeMedia(collage, true), input: caption, isCollage: state.isCollage && state.payAmount == nil, additionalMessage: additionalMessage, silent: silent, atDate: atDate, isSpoiler: false, spoilerIndices: spoilerIndices(index * 10, collage.count), effect: effect, leadingText: state.sortValue == .up, submission: submission, part: index + 1)
                     additionalMessage = nil
                 }
@@ -2960,6 +2965,7 @@ private final class PreviewSenderSession: NSObject {
                     call.send(event, [.string("sent"), .string("")])
                     return
                 }
+                self.markArchivesSent(medias)
                 self.chatSession.sendMediasObserved(makeMedia(medias, false), input: input, isCollage: false, additionalMessage: additionalMessage, silent: silent, atDate: atDate, isSpoiler: false, spoilerIndices: spoilerIndices(0, medias.count), effect: effect, leadingText: state.sortValue == .up, submission: submission, part: 1)
             }
             self.emoji?.popover?.hide()
@@ -3119,6 +3125,14 @@ private final class PreviewSenderSession: NSObject {
         cleanup()
     }
 
+    private func markArchivesSent(_ medias: [Media]) {
+        for media in medias {
+            if let resource = (media as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource {
+                sentArchivePaths.insert(resource.path)
+            }
+        }
+    }
+
     func cleanup() {
         guard !cleanedUp else { return }
         cleanedUp = true
@@ -3151,8 +3165,18 @@ private final class PreviewSenderSession: NSObject {
                 captionAfterLastRemoval: closedDueToEmpty ? textView.inputTextState.textInputState() : nil
             )
             chatSession.restoreChatInputAndEffect(input)
-            for resource in cachedArchiveResources {
-                PreviewSenderChatHooks.shared.removeArchiveResource(resource)
+        }
+        let abandonedArchives = cachedArchiveResources.filter { !sentArchivePaths.contains($0.path) }
+        for resource in abandonedArchives {
+            PreviewSenderChatHooks.shared.removeArchiveResource(resource)
+        }
+        let createdPaths = createdArchivePaths.with { $0 }
+        let abandonedArchivePaths = abandonedArchives.map { $0.path }.filter { createdPaths.contains($0) }
+        if !abandonedArchivePaths.isEmpty {
+            DispatchQueue.global(qos: .utility).async {
+                for path in abandonedArchivePaths {
+                    try? FileManager.default.removeItem(atPath: path)
+                }
             }
         }
         textInputSuggestionsView?.close(animated: false)
