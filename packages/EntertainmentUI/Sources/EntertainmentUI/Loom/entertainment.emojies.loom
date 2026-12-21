@@ -160,13 +160,13 @@ on searchFocusChanged(focused, responder) {
     let next = focused && !inSearch()
     searchFieldFocused = next
     if next {
-        if !wasFocused {
+        if !wasFocused && isPopup() {
             emojies.setSearchFocused(true)
         }
         if !responder {
             ui.focus("searchField")
         }
-    } else if wasFocused && !focused && !inSearch() {
+    } else if wasFocused && !focused && !inSearch() && isPopup() {
         emojies.setSearchFocused(false)
     }
 }
@@ -402,7 +402,7 @@ on key(name) {
         emojies.setSearchFocused(true)
         ui.focus("searchField")
     } else if name == "escape" {
-        if selectedCategory != "" || query != "" || searchFocused || searchFieldFocused {
+        if selectedCategory != "" || query != "" || searchFocused || (searchFieldFocused && isPopup()) {
             selectedCategory = ""
             query = ""
             searchFocused = false
