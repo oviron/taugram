@@ -12,7 +12,7 @@ public final class SoundEffectPlay {
     }
 
     public static func play(postbox: Postbox, resource: TelegramMediaResource, volume: Float = 1.0) {
-        player?(postbox, resource, volume)
+        player?(postbox, resource, cbrt(volume))
     }
     
     public static func resource(name: String?, type: String = "mp3") -> TelegramMediaResource? {
