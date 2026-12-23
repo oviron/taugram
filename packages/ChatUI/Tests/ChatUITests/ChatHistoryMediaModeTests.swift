@@ -142,6 +142,35 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         }
     }
 
+    func testMessagesFromAnInvisibleNameStillDraw() throws {
+        let context = try sharedCardAccount()
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
+        let peer = TelegramGroup(id: peerId, title: "Group", photo: [], participantCount: 3, role: .member,
+                                 membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        let interaction = ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .history)
+        let other = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4))
+        for (authorId, flags) in [(context.peerId, MessageFlags()), (other, MessageFlags.Incoming)] {
+            let author = user(authorId, name: "\u{3164}")
+            let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1),
+                                  globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_800_000_000,
+                                  flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
+                                  author: author, text: "From a blank name", attributes: [],
+                                  media: [], peers: SimpleDictionary([peerId: peer, author.id: author]), associatedMessages: .init(),
+                                  associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            for renderType: ChatItemRenderType in [.bubble, .list] {
+                for rank in [nil, "Admin"] {
+                    let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, renderType,
+                                                              .Full(rank: rank, rankType: rank == nil ? .none : .admin, header: .normal), nil, .init())
+                    let row = try XCTUnwrap(prepareRows([entry], interaction: interaction).first as? ChatCompactTextItem)
+                    let header = renderType == .list ? row.listHeader : row.chrome.header
+                    XCTAssertEqual(header == nil, renderType == .bubble && authorId == context.peerId)
+                    XCTAssertEqual(header?.author.layoutSize.width ?? 0, 0)
+                    XCTAssertNotNil(row.textRowLayout(width: row.width, textOffset: 0))
+                }
+            }
+        }
+    }
+
     func testPinnedListPreparesCompactTextRowsWithDate() throws {
         let context = try sharedCardAccount()
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
