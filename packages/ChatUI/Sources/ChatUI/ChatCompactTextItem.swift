@@ -1688,7 +1688,11 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             return rect
         }
         let name = CGPoint(x: content.minX - self.chrome.insets.forwardInset + header.verificationInset, y: ChatCompactRowGeometry.listTopOffset)
-        guard let nameFrame = add("ln", author, name) else { return false }
+        var nameFrame: CGRect?
+        if author.layoutSize.width > 0 {
+            guard let frame = add("ln", author, name) else { return false }
+            nameFrame = frame
+        }
         if let peer = header.verification, let size = PremiumStatusControl.controlSize(peer, false, left: true) {
             let rect = ChatAuthorVerification.frame(nameOrigin: name, nameHeight: author.layoutSize.height, size: size)
             guard ChatLoomTextBubble.valid(rect) else { return false }
@@ -1700,7 +1704,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         if let status = header.status, let rect = header.statusFrame(nameOrigin: name, author: author) {
             guard Self.addStatus(status, frame: rect, message: message, to: &chrome) else { return false }
         }
-        chrome.regions.append((.senderName, nameFrame))
+        if let nameFrame { chrome.regions.append((.senderName, nameFrame)) }
         if let boost = header.boost {
             var boostMarks: [ChatLoomTextBubble.Check] = []
             guard ChatCompactChrome.placeBoost(boost, at: CGPoint(x: name.x + author.layoutSize.width + max(0, header.statusWidth - 2), y: ChatCompactRowGeometry.listTopOffset + 1),
