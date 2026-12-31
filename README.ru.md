@@ -5,10 +5,10 @@
 [English](README.md) · **Русский**
 
 <p>
-  <a href="https://github.com/oviron/taugram/releases/latest"><img src="https://img.shields.io/github/v/release/oviron/taugram?style=flat-square&color=5CB3FF" alt="Release"></a>
-  <a href="https://github.com/oviron/taugram/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/oviron/taugram/check.yml?branch=master&style=flat-square&label=checks" alt="Checks"></a>
-  <img src="https://img.shields.io/badge/macOS_11%2B-Apple_Silicon-162B3D?style=flat-square" alt="macOS 11 or newer, Apple Silicon">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0-2B6CB0?style=flat-square" alt="License: GPL-2.0"></a>
+  <a href="https://github.com/oviron/taugram/releases/latest"><img src="https://img.shields.io/github/v/release/oviron/taugram?style=flat-square&color=5CB3FF" alt="Последний релиз"></a>
+  <a href="https://github.com/oviron/taugram/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/oviron/taugram/check.yml?branch=master&style=flat-square&label=checks" alt="Состояние проверок"></a>
+  <img src="https://img.shields.io/badge/macOS_11%2B-Apple_Silicon-162B3D?style=flat-square" alt="macOS 11 и новее, Apple Silicon">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0-2B6CB0?style=flat-square" alt="Лицензия GPL-2.0"></a>
 </p>
 
 </div>
@@ -32,7 +32,7 @@ Taugram не связан с Telegram.
 ### Установка
 
 1. Скачайте `Taugram-<версия>-<сборка>-arm64-no-dictator.dmg` из [последнего релиза](https://github.com/oviron/taugram/releases/latest), откройте и перетащите `Taugram.app` в `/Applications`.
-2. Сборки подписаны собственным сертификатом форка и не нотаризованы Apple, поэтому первый запуск macOS блокирует. Снимите карантин:
+2. Сборки подписаны собственным сертификатом форка и не нотаризованы Apple, поэтому macOS блокирует первый запуск. Снимите карантин:
    ```bash
    xattr -dr com.apple.quarantine /Applications/Taugram.app
    ```
@@ -142,7 +142,7 @@ Taugram спрашивает об этом один раз, при первом 
 
 ## Как устроен форк
 
-Taugram держит отличия от исходного кода небольшими, чтобы обновления сливались дёшево.
+Отличий от исходного кода намеренно немного, чтобы его обновления было легко вливать.
 
 - Собственный код Taugram - в `packages/TauSettings` и `packages/TauSettingsUI`.
 - Изменения TelegramCore и Postbox хранятся патчем [scripts/telegram-ios-taugram.patch](scripts/telegram-ios-taugram.patch). Сабмодуль `telegram-ios` всегда указывает на коммит исходного проекта.
