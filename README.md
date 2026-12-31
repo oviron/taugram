@@ -1,19 +1,54 @@
 <div align="center">
-  <img src="Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_1024.png"
-      width="128"
-      height="128"
-      alt="Taugram icon">
 
-  <h1 align="center">Taugram</h1>
+<a href="https://github.com/oviron/taugram"><img src="https://raw.githubusercontent.com/oviron/oviron/main/brand/banner-taugram.jpg" alt="Taugram: Telegram for macOS with ghost mode" width="100%"></a>
 
-  <p>An unofficial Telegram client for macOS with ghost mode, saved deleted messages, chat locks and deep theming.</p>
+**English** · [Русский](README.ru.md)
+
+<p>
+  <a href="https://github.com/oviron/taugram/releases/latest"><img src="https://img.shields.io/github/v/release/oviron/taugram?style=flat-square&color=5CB3FF" alt="Release"></a>
+  <a href="https://github.com/oviron/taugram/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/oviron/taugram/check.yml?branch=master&style=flat-square&label=checks" alt="Checks"></a>
+  <img src="https://img.shields.io/badge/macOS_11%2B-Apple_Silicon-162B3D?style=flat-square" alt="macOS 11 or newer, Apple Silicon">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0-2B6CB0?style=flat-square" alt="License: GPL-2.0"></a>
+</p>
+
 </div>
+
+# Taugram
 
 Taugram is a fork of [Telegram for macOS](https://github.com/macosswift/telegram) in the spirit of AyuGram and exteraGram. It does everything the official app does and adds its own settings screen: **Settings → Taugram**.
 
 Taugram is not affiliated with Telegram.
 
-> **Fork note (`oviron/taugram`):** Releases from this fork are built **without Dictator** (Telegram's built-in AI agent, `LocalAgent`, and `AIAssistantUI`). For builds with Dictator, see upstream [kidzyaka/taugram](https://github.com/kidzyaka/taugram).
+## This fork
+
+**Status:** maintained fork of [kidzyaka/taugram](https://github.com/kidzyaka/taugram), rebuilt on every stable Telegram for macOS release. Published builds run on Apple Silicon Macs with macOS 11 or newer; there is no Intel build.
+
+What differs from kidzyaka/taugram:
+
+- Releases are built **without Dictator**, Telegram's built-in AI agent (`LocalAgent` and `AIAssistantUI`). They come from the [`no-dictator`](https://github.com/oviron/taugram/tree/no-dictator) branch; `master` still contains Dictator. For builds with Dictator, see upstream.
+- Ready-made builds that update themselves from this repository's releases.
+- Fixes that are not in upstream yet. [CHANGELOG.md](CHANGELOG.md) lists them by release.
+
+### Install
+
+1. Download `Taugram-<version>-<build>-arm64-no-dictator.dmg` and `SHA256SUMS` from the [latest release](https://github.com/oviron/taugram/releases/latest).
+2. Check the download:
+   ```bash
+   cd ~/Downloads && shasum -a 256 --ignore-missing -c SHA256SUMS
+   ```
+3. Open the DMG and drag `Taugram.app` to `/Applications`.
+4. The builds are signed with this fork's own certificate and are not notarized by Apple, so macOS blocks the first launch. Remove the quarantine mark:
+   ```bash
+   xattr -cr /Applications/Taugram.app
+   ```
+
+### Update and uninstall
+
+Release builds check this repository once a day and offer to install a new version. Before replacing the app, they verify the signature of `SHA256SUMS`, the checksum and the code signature. Turn the daily check off or run it by hand in **Settings → Taugram → Updates**. The app has to be in `/Applications` or another folder you can write to.
+
+To uninstall, end the session in **Settings → Devices** on another device or log out in Taugram, then delete `Taugram.app`. Local data stays in `~/Library/Application Support/com.kidzyaka.taugram` until you delete that folder. The builds have no Apple team identifier, so they keep the database key and the passcode data in files readable only by your user account inside that folder, not in the Keychain.
+
+Report problems with these builds in [this repository's issues](https://github.com/oviron/taugram/issues).
 
 ## Features
 
@@ -66,7 +101,7 @@ You can change the decision later in **Settings → Taugram → Dangerous Featur
 
 - Taugram has no servers of its own.
 - Taugram adds no analytics or crash reporting. The AppCenter and Firebase keys of the official app are removed.
-- Automatic updates are off until Taugram has its own update feed. To update, pull and rebuild.
+- Builds from source do not update themselves: pull and rebuild. Release builds from this fork check its GitHub releases, see [Update and uninstall](#update-and-uninstall).
 
 ## Working on the code
 
@@ -108,6 +143,12 @@ Conventions for working in this repository are in [AGENTS.md](AGENTS.md).
 Report bugs and suggest features in [GitHub Issues](https://github.com/kidzyaka/taugram/issues). Please don't report Taugram bugs to Telegram.
 
 Pull requests follow [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Related projects
+
+- [regram](https://github.com/oviron/regram): Telegram for Windows 11 with ghost mode, a fork of Unigram
+- [AyuGramDesktop](https://github.com/oviron/AyuGramDesktop): AyuGram builds on current Telegram Desktop, for Windows and macOS
+- [NagramXF-personal](https://github.com/oviron/NagramXF-personal): Nagram XF for Android with fixes that are still waiting upstream
 
 ## License
 
