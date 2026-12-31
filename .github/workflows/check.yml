@@ -6,6 +6,8 @@ on:
       - master
     paths-ignore:
       - 'README.md'
+      - 'README.ru.md'
+      - 'CHANGELOG.md'
       - 'docs/**'
   workflow_dispatch:
     inputs:
