@@ -31,16 +31,28 @@ What differs from kidzyaka/taugram:
 
 ### Install
 
-1. Download `Taugram-<version>-<build>-arm64-no-dictator.dmg` and `SHA256SUMS` from the [latest release](https://github.com/oviron/taugram/releases/latest).
-2. Check the download:
+1. Download `Taugram-<version>-<build>-arm64-no-dictator.dmg` from the [latest release](https://github.com/oviron/taugram/releases/latest), open it and drag `Taugram.app` to `/Applications`.
+2. The builds are signed with this fork's own certificate and are not notarized by Apple, so macOS blocks the first launch. Remove the quarantine mark:
    ```bash
-   cd ~/Downloads && shasum -a 256 --ignore-missing -c SHA256SUMS
+   xattr -dr com.apple.quarantine /Applications/Taugram.app
    ```
-3. Open the DMG and drag `Taugram.app` to `/Applications`.
-4. The builds are signed with this fork's own certificate and are not notarized by Apple, so macOS blocks the first launch. Remove the quarantine mark:
-   ```bash
-   xattr -cr /Applications/Taugram.app
-   ```
+
+<details>
+<summary>Optional: verify the download</summary>
+
+Before opening the DMG, download `SHA256SUMS` and `SHA256SUMS.sig` from the same release into the same folder. The commands check the Ed25519 signature with this fork's public key, the one built into the app, and then the checksum. The OpenSSL that comes with macOS does not support this signature, so install another one first: `brew install openssl`.
+
+```bash
+cd ~/Downloads
+printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA4aR8GHDObX5D4gQrHCd+0w8qsWkuxlWs/xImpf9iRV8=\n-----END PUBLIC KEY-----\n' > taugram.pem
+base64 -d -i SHA256SUMS.sig -o SHA256SUMS.bin
+"$(brew --prefix openssl)/bin/openssl" pkeyutl -verify -pubin -inkey taugram.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.bin &&
+  shasum -a 256 --ignore-missing -c SHA256SUMS
+```
+
+Expected output: `Signature Verified Successfully` and `OK` next to the DMG name.
+
+</details>
 
 ### Update and uninstall
 
@@ -75,7 +87,7 @@ These are hidden until you accept the risk. See [Risks](#risks).
 
 | Feature | What it does |
 |---|---|
-| **Ghost mode** | Stops sending read receipts, online status and typing. Stories, voice messages and mentions aren't marked as seen, and channel views aren't counted. Each part has its own switch; ⌥⌘G toggles them all. |
+| **Ghost mode** | Stops sending read receipts, online status and typing. Stories, voice messages and mentions aren't marked as seen, and channel views aren't counted. Each part has its own switch; ⌥⌘G toggles them all. By default, sending a message or reacting still marks the chat read up to that point; to prevent this, turn off **Mark Read When I Send or React**. |
 | **Deleted messages** | Messages that others delete stay in the chat, marked as deleted with the time of deletion. |
 | **Edit history** | Keeps up to 50 earlier versions of an edited message. Open them from the message menu. |
 | **Protected content** | Copy and save from chats that restrict it. Forwarding a protected message sends a copy instead. |
@@ -83,9 +95,8 @@ These are hidden until you accept the risk. See [Risks](#risks).
 
 ### In progress
 
-- An MCP server so that AI agents can read your chats and, with your approval, send messages. It is local and off by default.
+- An MCP server so that AI agents can read your chats and send messages. It is local; both the server and sending are off by default. Once you allow sending, each message needs your confirmation, unless you turn confirmations off or mark the chat as trusted.
 - A mark for Taugram's creator and contributors.
-- Signed builds with automatic updates.
 
 The full plan is in [docs/taugram/ROADMAP.md](docs/taugram/ROADMAP.md) (in Russian).
 
@@ -114,9 +125,10 @@ You can change the decision later in **Settings → Taugram → Dangerous Featur
 Full details, requirements and troubleshooting are in [INSTALL.md](INSTALL.md).
 
 1. Install Xcode 16 or newer, Homebrew and a Rust toolchain (rustup). On Xcode 27, read [XCODE27.md](XCODE27.md) first.
-2. Clone with submodules:
+2. Clone with submodules. The `no-dictator` branch is the one releases are built from; use `master` for a build with Dictator:
    ```bash
-   git clone --recurse-submodules https://github.com/kidzyaka/taugram.git
+   git clone --recurse-submodules --branch no-dictator https://github.com/oviron/taugram.git
+   cd taugram
    ```
 3. Get your own `api_id` and `api_hash` at [my.telegram.org/apps](https://my.telegram.org/apps). The repository ships none, and the app stops at launch without them. Copy the template and fill them in:
    ```bash
